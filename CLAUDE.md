@@ -345,7 +345,14 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   `data/Authors.kt` (`authorsShort`, `authorsFull`, `coverAuthors*`).
 - **Reader files:** `ui/screens/ReaderScreen.kt` (prefs, the screen),
   `ReaderPaged.kt` (PDF), `ReaderText.kt` (flowing text, `TextPager`,
-  `TextSpreadView`), `ReaderControls.kt` (settings, contents, end card).
+  `TextSpreadView`), `ReaderControls.kt` (settings, contents, end card),
+  `TextPages.kt` (chunked layout). **Never lay a whole book out at once**
+  (a 4 MB EPUB ran a 256 MB Android heap out): two pages measure
+  paragraph-aligned chunks off the main thread and keep only line positions
+  (`measureLines` → `TextLines`); scrolling is a `LazyColumn` of chunks
+  (`chunkStarts`, `chunkHeight`), position = character offset. In two
+  pages the top bar floats over the running heads, so toggling it never
+  changes the page height (that re-laid the book on every tap).
   EPUB is pure commonMain: `data/Zip.kt`, `Markup.kt`, `Css.kt`, `Epub.kt`
   (parse), `EpubToc.kt` (contents), `EpubBuilder.kt` (`BookBuilder`). It
   becomes a `TextReader` like TXT. Two pages a spread, each spine document

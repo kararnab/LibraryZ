@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.key
@@ -210,7 +210,7 @@ fun ReaderScreen(
     // its start position when it opens).
     var jump by remember(reader) { mutableStateOf(0) }
     var offerElsewhere by remember(editionId) { mutableStateOf(elsewhere != null) }
-    val textScroll = rememberScrollState()
+    val textScroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     var chrome by remember { mutableStateOf(true) }
@@ -339,12 +339,12 @@ fun ReaderScreen(
                                 else -> false
                             }
                         } else {
-                            val screen = textScroll.viewportSize * 0.9f
+                            val screen = textScroll.layoutInfo.viewportSize.height * 0.9f
                             when (e.key) {
                                 Key.PageDown, Key.Spacebar, Key.DirectionRight -> { scope.launch { textScroll.animateScrollBy(screen) }; true }
                                 Key.PageUp, Key.DirectionLeft -> { scope.launch { textScroll.animateScrollBy(-screen) }; true }
-                                Key.MoveHome -> { scope.launch { textScroll.animateScrollTo(0) }; true }
-                                Key.MoveEnd -> { scope.launch { textScroll.animateScrollTo(textScroll.maxValue) }; true }
+                                Key.MoveHome -> { scope.launch { textScroll.animateScrollToItem(0) }; true }
+                                Key.MoveEnd -> { scope.launch { textScroll.animateScrollToItem((textScroll.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }; true }
                                 else -> false
                             }
                         }

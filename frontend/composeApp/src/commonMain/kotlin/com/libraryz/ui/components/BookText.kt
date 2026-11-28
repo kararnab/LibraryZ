@@ -107,26 +107,9 @@ class SizedText(
  *   widths alone with [fixedTables] (see [columnWidths]); each row is as tall as its tallest cell
  *   (at most [maxHeight]) and the table is centered.
  *
- * [style] is the reading text's: cells are measured in it.
+ * [style] is the reading text's: cells are measured in it. Pure, so the
+ * reader runs it off the main thread ([measurer] used by nothing else meanwhile).
  */
-@Composable
-fun rememberSizedText(
-    reader: TextReader,
-    maxWidth: Dp,
-    maxHeight: Dp,
-    style: TextStyle,
-    theme: ReadingTheme,
-    bookFonts: Boolean = true,
-    fixedTables: Boolean = false,
-    overrides: TextOverrides = TextOverrides(),
-): SizedText {
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer(cacheSize = 0)
-    return remember(reader, maxWidth, maxHeight, density, style, theme, bookFonts, fixedTables, overrides) {
-        prepare(reader, maxWidth, maxHeight, style, theme, density, measurer, bookFonts, fixedTables, overrides)
-    }
-}
-
 internal fun prepare(
     reader: TextReader,
     maxWidth: Dp,

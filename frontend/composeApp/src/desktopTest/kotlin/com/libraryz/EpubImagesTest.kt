@@ -161,8 +161,8 @@ class EpubImagesTest {
         )
         val frame = render(book, 1280, 800, "spread")
         val n = redPixels(frame)
-        // Below the 64 dp top bar a page's body is 620 high, so about 124×618, on the next page.
-        assertTrue(n in 70_000..80_000, "red pixels: $n")
+        // The top bar floats over the running heads, so a page's body is 684 high: about 136×682, on the next page.
+        assertTrue(n in 87_000..98_000, "red pixels: $n")
     }
 
     @Test

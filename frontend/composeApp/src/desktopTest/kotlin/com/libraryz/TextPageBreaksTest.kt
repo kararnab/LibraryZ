@@ -16,7 +16,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import com.libraryz.data.IMAGE_CHAR
+import com.libraryz.ui.screens.chunkHeight
+import com.libraryz.ui.screens.chunkStarts
+import com.libraryz.ui.screens.linesOf
+import com.libraryz.ui.screens.measureLines
 import com.libraryz.ui.screens.textPageBreaks
+import com.libraryz.ui.screens.untrimmed
+import kotlinx.coroutines.test.runTest
+import kotlin.math.abs
+import kotlin.test.assertContentEquals
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -73,6 +81,87 @@ class TextPageBreaksTest {
                 val span = drawnBottom(last) - drawnTop(first)
                 assertTrue(span <= height || first == last, "page $p spans ${span}px (lines $first..$last), over $height")
             }
+        }
+    }
+
+    /**
+     * A spread lays the book out a chunk at a time (a whole 4 MB EPUB laid out
+     * at once ran a 256 MB Android heap out). Chunks end at paragraph ends, so
+     * the lines, and the pages cut from them, must be the ones a single
+     * layout gives: same starts, same heights, same forced breaks.
+     */
+    @Test
+    fun chunkedLayoutMatchesOneLayout() = runTest {
+        val text = buildAnnotatedString {
+            repeat(60) { p ->
+                append("Paragraph $p. " + "Some words that wrap across the column more than once. ".repeat(1 + p % 4))
+                if (p % 9 == 4) {
+                    append("\n")
+                    // A placeholder-only line, as a block picture is.
+                    append(IMAGE_CHAR)
+                }
+                append("\n")
+                if (p % 13 == 0) append("\n")
+            }
+        }
+        val placeholders = text.text.indices.filter { text.text.startsWith(IMAGE_CHAR, it) }
+            .map { AnnotatedString.Range(Placeholder(300.sp, 80.sp, PlaceholderVerticalAlign.Center), it, it + 1) }
+        val forced = listOf(text.text.indexOf("Paragraph 20"), text.text.indexOf("Paragraph 41"))
+        val style = untrimmed(TextStyle(fontSize = 16.sp, lineHeight = 24.sp))
+        val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr)
+        fun measure(t: AnnotatedString, ph: List<AnnotatedString.Range<Placeholder>>) =
+            measurer.measure(t, style, placeholders = ph, constraints = Constraints(maxWidth = 400))
+
+        val whole = linesOf(measure(text, placeholders), forced)
+        for (chunk in listOf(1, 200, 1000)) {
+            val chunked = measureLines(text, placeholders, forced, chunkChars = chunk, measure = ::measure)
+            assertContentEquals(whole.starts, chunked.starts, "line starts, chunks of $chunk")
+            assertContentEquals(whole.forced, chunked.forced, "forced lines, chunks of $chunk")
+            assertContentEquals(whole.blank, chunked.blank, "blank lines, chunks of $chunk")
+            for (i in 0 until whole.count) {
+                assertTrue(abs(whole.tops[i] - chunked.tops[i]) <= 1.5f && abs(whole.bottoms[i] - chunked.bottoms[i]) <= 1.5f,
+                    "line $i at ${chunked.tops[i]}..${chunked.bottoms[i]}, not ${whole.tops[i]}..${whole.bottoms[i]} (chunks of $chunk)")
+            }
+            for (height in listOf(150f, 300f, 700f)) {
+                assertContentEquals(whole.pageStarts(height), chunked.pageStarts(height), "pages $height tall, chunks of $chunk")
+            }
+        }
+    }
+
+    /**
+     * The scrolling reader stacks one `Text` per chunk; each is only as tall as
+     * its own lines, so together they're as tall as one text, and every
+     * chunk starts where that text's line does.
+     */
+    @Test
+    fun stackedChunksAreAsTallAsOneText() {
+        val text = buildAnnotatedString {
+            repeat(30) { p ->
+                append("Paragraph $p. " + "Words that wrap across the column. ".repeat(1 + p % 5))
+                if (p % 7 == 3) append("\n" + IMAGE_CHAR)
+                append("\n")
+            }
+            append("The last line, with no newline after it.")
+        }
+        val placeholders = text.text.indices.filter { text.text.startsWith(IMAGE_CHAR, it) }
+            .map { AnnotatedString.Range(Placeholder(300.sp, 80.sp, PlaceholderVerticalAlign.Center), it, it + 1) }
+        val style = untrimmed(TextStyle(fontSize = 16.sp, lineHeight = 24.sp))
+        val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr)
+        fun measure(from: Int, until: Int) = measurer.measure(
+            text.subSequence(from, until), style, constraints = Constraints(maxWidth = 400),
+            placeholders = placeholders.filter { it.start in from until until }.map { AnnotatedString.Range(it.item, it.start - from, it.end - from) },
+        )
+        val whole = measure(0, text.length)
+        for (size in listOf(1, 150, 600)) {
+            val starts = chunkStarts(text.text, size)
+            assertTrue(starts.size > 1, "one chunk of $size")
+            var y = 0f
+            starts.forEachIndexed { i, start ->
+                val line = whole.getLineForOffset(start)
+                assertTrue(abs(whole.getLineTop(line) - y) <= 1.5f, "chunk $i at $y, its line at ${whole.getLineTop(line)} (chunks of $size)")
+                y += chunkHeight(measure(start, starts.getOrNull(i + 1) ?: text.length))
+            }
+            assertTrue(abs(whole.size.height - y) <= 1.5f, "chunks $y tall, one text ${whole.size.height} (chunks of $size)")
         }
     }
 }
