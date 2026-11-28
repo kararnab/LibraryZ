@@ -1,5 +1,8 @@
 package com.libraryz
 
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.libraryz.data.BookCache
 import com.libraryz.data.BookInfo
 import com.libraryz.data.BookLayouts
@@ -36,8 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.backhandler.BackHandler
 import com.libraryz.ui.screens.SettingsScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -264,7 +265,6 @@ private fun Splash() {
  * Everything below the theme and snackbar host. [startAt] opens a given
  * screen instead of sign-in (the README screenshot generator uses it).
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun Root(
     api: ApiClient,
@@ -527,7 +527,10 @@ internal fun Root(
 
     // System back (Android, predictive back): pop the stack; from another
     // top-level tab, go home to Browse first; only then leave the app.
-    BackHandler(enabled = nav.canGoBack || (nav.current != Screen.Browse && nav.current != Screen.Auth)) {
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = nav.canGoBack || (nav.current != Screen.Browse && nav.current != Screen.Auth),
+    ) {
         if (!nav.pop()) nav.replace(Screen.Browse)
     }
 

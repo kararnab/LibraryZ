@@ -226,7 +226,7 @@ class LibraryState(
         val fromElsewhere = own != null && Hlc.deviceOf(entry.progressStamp).let { it != null && it != device } &&
             (own.currentPage != entry.currentPage || own.progressPercent != entry.progressPercent)
         if (!fromElsewhere) return entry to null
-        return entry.copy(currentPage = own!!.currentPage, totalPages = own.totalPages, progressPercent = own.progressPercent) to entry
+        return entry.copy(currentPage = own.currentPage, totalPages = own.totalPages, progressPercent = own.progressPercent) to entry
     }
 
     /**

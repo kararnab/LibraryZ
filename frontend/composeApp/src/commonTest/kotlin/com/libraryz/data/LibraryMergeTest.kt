@@ -55,7 +55,7 @@ class LibraryMergeTest {
         val merged = q[0].upsert!!
         assertEquals(20, merged.currentPage)
         assertEquals(2, merged.rating)
-        assertTrue(merged.stamps!!.progress!! > merged.stamps!!.rating!!)
+        assertTrue(merged.stamps!!.progress!! > merged.stamps.rating!!)
 
         q = enqueue(q, PendingWrite("w1", removedAt = c.next()))
         assertEquals(listOf("w2", "w1"), q.map { it.workId })

@@ -2,6 +2,7 @@ package com.libraryz.data
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSData
 import platform.Foundation.NSURL
@@ -50,7 +51,7 @@ private fun topViewController() =
     UIApplication.sharedApplication.windows.firstOrNull()
         ?.let { (it as platform.UIKit.UIWindow).rootViewController }
 
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 private class PickerDelegate(
     private val onPicked: (PickedFile) -> Unit,
 ) : NSObject(), UIDocumentPickerDelegateProtocol {

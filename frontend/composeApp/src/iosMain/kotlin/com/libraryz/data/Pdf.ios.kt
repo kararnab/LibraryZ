@@ -23,8 +23,9 @@ actual val isPdfPreviewSupported: Boolean = true
 @OptIn(ExperimentalForeignApi::class)
 actual suspend fun openPdfReader(bytes: ByteArray): PagedReader =
     withContext(Dispatchers.Default) {
-        val doc = PDFDocument(data = bytes.toNSData())
-            ?: error("could not parse PDF")
+        // Kotlin/Native declares the constructor non-null; when PDFKit's initWithData:
+        // answers nil (bytes that aren't a PDF) the call fails instead of returning null.
+        val doc = runCatching { PDFDocument(data = bytes.toNSData()) }.getOrElse { error("could not parse PDF") }
         IosPdfReader(doc)
     }
 

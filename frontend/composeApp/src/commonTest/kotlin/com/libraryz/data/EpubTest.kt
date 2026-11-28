@@ -1,6 +1,5 @@
 package com.libraryz.data
 
-import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import kotlin.io.encoding.Base64
@@ -115,7 +114,7 @@ class EpubTest {
         val end = text.text.indexOf("end")
         val italic = text.spanStyles.single { it.item.fontStyle == FontStyle.Italic }
         assertEquals(end to end + 3, italic.start to italic.end)
-        val centered = text.paragraphStyles.filter { (it.item as ParagraphStyle).textAlign == TextAlign.Center }
+        val centered = text.paragraphStyles.filter { it.item.textAlign == TextAlign.Center }
         assertEquals(listOf("One", "Two"), centered.map { text.text.substring(it.start, it.end).trimEnd() })
     }
 
