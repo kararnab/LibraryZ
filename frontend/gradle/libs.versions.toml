@@ -8,6 +8,7 @@ compose-material3 = "1.9.0"
 compose-material-icons = "1.7.3"
 androidx-activity-compose = "1.13.0"
 androidx-lifecycle = "2.11.0"
+navigationevent = "1.1.0"
 kotlinx-browser = "0.5.0"
 kotlinx-serialization = "1.11.0"
 ktor = "3.6.0"
@@ -20,7 +21,8 @@ kotlinx-coroutines = "1.11.0"
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
-compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
+# What Compose 1.12.1 resolves; its BackHandler is deprecated for these handlers.
+navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "navigationevent" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
 compose-material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "compose-material-icons" }

@@ -8,6 +8,7 @@ import com.libraryz.data.api.ApiException
 import com.libraryz.data.parseDeepLink
 import com.libraryz.ui.screens.RecoveryProblem
 import com.libraryz.ui.screens.classifyRecoveryError
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy
 import kotlin.test.Test
@@ -65,6 +66,7 @@ class RecoveryTest {
     }
 
     @Test
+    @OptIn(ExperimentalSerializationApi::class) // JsonNamingStrategy
     fun emailCountsAsVerifiedUntilTheBackendSaysOtherwise() {
         val json = Json { ignoreUnknownKeys = true; namingStrategy = JsonNamingStrategy.SnakeCase }
         val old = json.decodeFromString(User.serializer(), """{"id":1,"email":"a@b.c","name":"A","is_moderator":false}""")

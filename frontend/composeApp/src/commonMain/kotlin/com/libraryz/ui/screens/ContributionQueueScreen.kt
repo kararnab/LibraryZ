@@ -1,5 +1,8 @@
 package com.libraryz.ui.screens
 
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,9 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -189,7 +190,7 @@ private fun changesLabel(n: Int) = if (n == 1) "1 change" else "$n changes"
  * the open suggestion. [loadWork] resolves a contribution's book (title,
  * authors) for its cover and heading.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContributionQueueScreen(
     state: ContributionsState,
@@ -213,7 +214,7 @@ fun ContributionQueueScreen(
         ?: if (isWide) items?.firstOrNull() else null
 
     // On phones the open suggestion is a sub-screen: back returns to the queue.
-    BackHandler(enabled = !isWide && selected != null) { selectedId = null }
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = !isWide && selected != null) { selectedId = null }
 
     val decide: (Contribution, Boolean) -> Unit = { c, approve -> confirm = c to approve }
 

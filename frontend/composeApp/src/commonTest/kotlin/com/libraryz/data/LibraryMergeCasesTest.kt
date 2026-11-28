@@ -1,6 +1,7 @@
 package com.libraryz.data
 
 import com.libraryz.data.api.UpsertLibraryRequest
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy
 import kotlinx.serialization.json.JsonNull
@@ -19,6 +20,7 @@ import kotlin.test.assertTrue
  * generated into [MERGE_CASES_JSON]) through [applyLocally]: the app shows
  * what the server will store.
  */
+@OptIn(ExperimentalSerializationApi::class) // JsonNamingStrategy
 class LibraryMergeCasesTest {
 
     private val json = Json {
