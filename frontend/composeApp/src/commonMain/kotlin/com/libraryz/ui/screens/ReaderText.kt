@@ -1,7 +1,6 @@
 package com.libraryz.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -35,6 +34,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.key
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,7 +78,6 @@ import com.libraryz.data.Spreads
 import com.libraryz.data.TEXT_POSITIONS
 import com.libraryz.data.TextReader
 import com.libraryz.data.authorsShort
-import com.libraryz.data.pageBreaks
 import com.libraryz.data.pagesLeftLabel
 import com.libraryz.theme.LibraryZ
 import com.libraryz.theme.LocalReduceMotion
@@ -98,8 +98,24 @@ import androidx.compose.ui.graphics.TransformOrigin
 import com.libraryz.ui.components.bookBoxes
 import com.libraryz.ui.components.pageText
 import com.libraryz.ui.components.prefetchImages
-import com.libraryz.ui.components.rememberSizedText
+import com.libraryz.ui.components.SizedText
+import com.libraryz.ui.components.prepare
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.AnnotatedString
+import com.libraryz.theme.ReadingTheme
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlin.math.ceil
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -119,7 +135,7 @@ internal fun TextReaderLayout(
     onPrefsChange: (ReaderPrefs) -> Unit,
     settingsOpen: Boolean,
     onSettingsOpen: (Boolean) -> Unit,
-    scroll: ScrollState,
+    scroll: LazyListState,
     startPosition: Int,
     percent: Int,
     onPosition: (Int) -> Unit,
@@ -149,12 +165,10 @@ internal fun TextReaderLayout(
     val reduce = LocalReduceMotion.current
     Box(Modifier.fillMaxSize().background(theme.background)) {
         Row(Modifier.fillMaxSize()) {
-            // A new reading theme dissolves in over the old one.
-            Column(Modifier.weight(1f).fillMaxHeight().dissolveFrom(theme.background)) {
-                // The bars only fade: sliding them would re-page the book every frame.
-                AnimatedVisibility(chrome, enter = fadeIn(Motion.standard(Motion.MEDIUM)), exit = fadeOut(Motion.standard())) {
+            // The bars only fade: sliding them would re-page the book every frame.
+            val topBar: @Composable (Modifier) -> Unit = { modifier ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().statusBarsPadding().height(if (wide) 64.dp else 56.dp)
+                    modifier = modifier.fillMaxWidth().height(if (wide) 64.dp else 56.dp)
                         .padding(horizontal = if (wide) 12.dp else 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -188,6 +202,14 @@ internal fun TextReaderLayout(
                     }
                     FullscreenButton(theme.muted)
                 }
+            }
+            // A new reading theme dissolves in over the old one.
+            Column(
+                Modifier.weight(1f).fillMaxHeight().dissolveFrom(theme.background)
+                    .then(if (spread) Modifier.statusBarsPadding() else Modifier),
+            ) {
+                AnimatedVisibility(chrome && !spread, enter = fadeIn(Motion.standard(Motion.MEDIUM)), exit = fadeOut(Motion.standard())) {
+                    topBar(Modifier.statusBarsPadding())
                 }
                 // Thin full-width progress line.
                 Box(Modifier.fillMaxWidth().height(2.dp).background(theme.rule)) {
@@ -207,6 +229,12 @@ internal fun TextReaderLayout(
                             onToggleChrome = onToggleChrome,
                             end = end,
                         )
+                        // Over the running heads, not above the pages: showing it mustn't
+                        // change their height, which would lay the whole book out again.
+                        // Box's own overload, not the enclosing Column's.
+                        androidx.compose.animation.AnimatedVisibility(chrome, enter = fadeIn(Motion.standard(Motion.MEDIUM)), exit = fadeOut(Motion.standard())) {
+                            topBar(Modifier.background(theme.background))
+                        }
                     }
                 } else {
                     // A tap on the text shows or hides the bars (buttons in it, like
@@ -331,17 +359,22 @@ internal fun TextReaderLayout(
     }
 }
 
+/** How much text one item of the scrolling reader holds: a few screens. */
+private const val SCROLL_CHUNK_CHARS = 4_000
+
 /**
- * Flowing text in a readable measure, followed by the end card. Position
- * is the scroll offset as one of [TEXT_POSITIONS] virtual pages; it's
- * restored on open and re-anchored whenever the layout height changes
- * (size, spacing or width).
+ * Flowing text in a readable measure, followed by the end card. The text is
+ * a lazy list of paragraph-aligned chunks ([chunkStarts]), so only what's on
+ * screen is laid out: one `Text` of a whole book ran a phone's heap out.
+ * Position is the character offset at the top of the screen, as one of
+ * [TEXT_POSITIONS], as in two pages; it's restored on open and whenever the
+ * text is re-sized (size, spacing, width), and the bottom reads as the end.
  */
 @Composable
 private fun TextView(
     reader: TextReader,
     pager: TextPager,
-    scroll: ScrollState,
+    scroll: LazyListState,
     prefs: ReaderPrefs,
     wide: Boolean,
     startPosition: Int,
@@ -349,55 +382,52 @@ private fun TextView(
     end: @Composable () -> Unit,
 ) {
     val last = TEXT_POSITIONS - 1
-    val layoutKey = Triple(prefs.textSize, prefs.spacing, prefs.width)
-    // A pending (fraction, maxValue-when-requested) scroll restore. It
-    // applies once layout produces a different maxValue, i.e. after the
-    // text has been measured (open) or re-measured (layout change).
-    var anchor by remember(reader) { mutableStateOf<Pair<Float, Int>?>(startPosition.toFloat() / last to -1) }
-    var lastLayout by remember(reader) { mutableStateOf(layoutKey) }
-    if (layoutKey != lastLayout) {
-        val fraction = if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue else 0f
-        anchor = fraction to scroll.maxValue
-        lastLayout = layoutKey
+    val length = reader.text.length
+    val chunks = remember(reader) { chunkStarts(reader.text.text, SCROLL_CHUNK_CHARS) }
+    fun chunkOf(offset: Int): Int = chunks.lastAtMost(offset)
+    // Each chunk's current layout, by item: where offsets are on screen.
+    val layouts = remember(reader) { mutableStateMapOf<Int, TextLayoutResult>() }
+    // A pending scroll to a character offset: the start, or where the reader
+    // was when the text was re-sized.
+    var restore by remember(reader) {
+        mutableStateOf<Int?>((startPosition.toFloat() / last * length).roundToInt().coerceIn(0, length))
     }
-    LaunchedEffect(anchor, scroll.maxValue) {
-        val (fraction, requestedAt) = anchor ?: return@LaunchedEffect
-        // maxValue is Int.MAX_VALUE until the first measure.
-        if (scroll.maxValue == requestedAt || scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
-        scroll.scrollTo((fraction * scroll.maxValue).roundToInt())
-        anchor = null
-    }
-    // Contents jumps: the text's top in the scroll, plus its line's.
-    var textLayout by remember(reader) { mutableStateOf<TextLayoutResult?>(null) }
     val topPadding = if (wide) 56.dp else 28.dp
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+
+    // The offset [below] px under the top of the screen; the text's length on the end card.
+    fun offsetAt(below: Float = 0f): Int {
+        val item = scroll.firstVisibleItemIndex
+        if (item >= chunks.size) return length
+        val y = scroll.firstVisibleItemScrollOffset + below
+        val l = layouts[item] ?: return chunks[item]
+        return chunks[item] + l.getLineStart(l.getLineForVerticalPosition(y.coerceAtLeast(0f)))
+    }
+    // Puts [offset]'s line [margin] px below the top of the screen.
+    suspend fun scrollTo(offset: Int, margin: Float) {
+        if (offset >= length || chunks.isEmpty()) {
+            scroll.scrollToItem(chunks.size)
+            return
+        }
+        val item = chunkOf(offset)
+        scroll.scrollToItem(item)
+        val l = snapshotFlow { layouts[item] }.filterNotNull().first()
+        val top = l.getLineTop(l.getLineForOffset(offset - chunks[item]))
+        scroll.scrollToItem(item, top.roundToInt())
+        if (margin > 0f) scroll.scrollBy(-margin)
+    }
+
     SideEffect {
         pager.goTo = { offset ->
-            textLayout?.let { l ->
-                val line = l.getLineForOffset(offset.coerceIn(0, reader.text.length))
-                // A little space above, so a heading doesn't sit against the bar.
-                val y = with(density) { (topPadding - 16.dp).toPx() } + l.getLineTop(line)
-                anchor = null
-                scope.launch { scroll.scrollTo(y.roundToInt()) }
-            }
+            // A little space above, so a heading doesn't sit against the bar.
+            val margin = with(density) { 16.dp.toPx() }
+            scope.launch { scrollTo(offset.coerceIn(0, length), margin) }
         }
-        pager.offset = {
-            textLayout?.let { l ->
-                // Just below the top: a jump leaves a margin above its heading.
-                val y = scroll.value - with(density) { (topPadding - 24.dp).toPx() }
-                l.getLineStart(l.getLineForVerticalPosition(y.coerceAtLeast(0f)))
-            }
-        }
+        // Just below the top: a jump leaves a margin above its heading.
+        pager.offset = { offsetAt(with(density) { 24.dp.toPx() }) }
     }
-    LaunchedEffect(reader) {
-        snapshotFlow { if (anchor != null) null else scroll.value to scroll.maxValue }
-            .collect { state ->
-                val (value, max) = state ?: return@collect
-                // Text shorter than the screen is read as soon as it's shown.
-                onPosition(if (max <= 0) last else (value.toFloat() / max * last).roundToInt())
-            }
-    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val gutter = if (wide) 40.dp else 28.dp
         val style = LocalTextStyle.current.merge(
@@ -409,70 +439,119 @@ private fun TextView(
                 textAlign = if (reader.styled) prefs.overrides.baseAlign(TextAlign.Unspecified) else TextAlign.Unspecified,
             ),
         )
-        // Pictures and tables fit the column, pictures most of the screen's height.
-        val sized = rememberSizedText(reader, min(maxWidth, prefs.width.max) - gutter * 2, maxHeight * 0.85f, style, prefs.theme, prefs.bookFonts, prefs.fixedTables, prefs.overrides)
+        val columnWidth = min(maxWidth, prefs.width.max) - gutter * 2
+        val pictureHeight = maxHeight * 0.85f
+        val measurer = rememberTextMeasurer(cacheSize = 0)
+        // Pictures and tables fit the column, pictures most of the screen's height. Sized
+        // off the main thread; until a new sizing is ready the last one stays up.
+        val sizedState = produceState<SizedText?>(null, reader, columnWidth, pictureHeight, density, style, prefs.theme, prefs.bookFonts, prefs.fixedTables, prefs.overrides) {
+            value = withContext(Dispatchers.Default) {
+                prepare(reader, columnWidth, pictureHeight, style, prefs.theme, density, measurer, prefs.bookFonts, prefs.fixedTables, prefs.overrides)
+            }
+        }
+        val sized = sizedState.value
+        if (sized == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = prefs.theme.muted) }
+            return@BoxWithConstraints
+        }
+        // Re-sized: keep the reader at the same words, not the same pixels.
+        var shown by remember(reader) { mutableStateOf<SizedText?>(null) }
+        if (sized !== shown) {
+            if (shown != null && restore == null) restore = offsetAt()
+            layouts.clear()
+            shown = sized
+        }
+        LaunchedEffect(restore, sized) {
+            val offset = restore ?: return@LaunchedEffect
+            scrollTo(offset, 0f)
+            restore = null
+        }
+        LaunchedEffect(reader) {
+            snapshotFlow {
+                if (restore != null) null else Triple(scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset, scroll.canScrollForward)
+            }.collect { state ->
+                val (_, _, more) = state ?: return@collect
+                // At the bottom (or text shorter than the screen) the book has been read.
+                onPosition(if (!more) last else (offsetAt().toFloat() / length.coerceAtLeast(1) * last).roundToInt())
+            }
+        }
         val emPx = with(density) { prefs.textSize.sp.toPx() }
-        Box(
-            modifier = Modifier.fillMaxSize().verticalScroll(scroll),
-            contentAlignment = Alignment.TopCenter,
+        // Unclipped: the chunks sit one under the next as one text would.
+        val chunkStyle = untrimmed(style.merge(TextStyle(lineHeightStyle = sized.lineHeightStyle)))
+        LazyColumn(
+            state = scroll,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = topPadding, bottom = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier
-                    // The whole column even when the text is short, so headings center in it.
-                    .fillMaxWidth()
-                    .widthIn(max = prefs.width.max)
-                    .padding(horizontal = gutter)
-                    .padding(top = topPadding, bottom = 40.dp),
-                verticalArrangement = Arrangement.spacedBy(40.dp),
-            ) {
-                Text(
-                    text = sized.text,
-                    style = style.merge(TextStyle(lineHeightStyle = sized.lineHeightStyle)),
+            items(chunks.size) { i ->
+                val start = chunks[i]
+                val until = if (i + 1 < chunks.size) chunks[i + 1] else length
+                ChunkText(
+                    text = remember(sized, i) { sized.text.subSequence(start, until) },
+                    start = start,
+                    style = chunkStyle,
                     inlineContent = sized.inlineContent,
-                    onTextLayout = { textLayout = it },
-                    // The column's width, not its longest line's: rules and boxes span the column.
-                    modifier = Modifier.fillMaxWidth().bookBoxes(reader, 0, { textLayout }, emPx, prefs.theme),
+                    reader = reader,
+                    emPx = emPx,
+                    theme = prefs.theme,
+                    onLayout = { layouts[i] = it },
+                    // The whole column even when the text is short, so headings center in it.
+                    modifier = Modifier.fillMaxWidth().widthIn(max = prefs.width.max).padding(horizontal = gutter),
                 )
-                end()
+            }
+            item {
+                Box(Modifier.fillMaxWidth().widthIn(max = prefs.width.max).padding(start = gutter, end = gutter, top = 40.dp)) { end() }
             }
         }
     }
 }
 
 /**
- * The first line of each [height]-tall page of [layout]. Placeholder lines
- * (pictures, table rows) need two corrections, or they're cut off at the
- * foot of a page:
- * - A line spans what its placeholders draw, which can reach above and
- *   below its box: table rows are centred on fixed-height lines.
- * - A line's text runs to where the next line starts: Skia ends a line of
- *   only a placeholder where it starts, and read as empty those lines looked
- *   blank, so they were skipped at the top of a page.
+ * One chunk of the scrolling reader, [start] being where it begins in the
+ * book: only as tall as its own lines ([chunkHeight]), its boxes drawn.
  */
-internal fun textPageBreaks(layout: TextLayoutResult, height: Float, pageStarts: List<Int> = emptyList()): List<Int> {
-    val text = layout.layoutInput.text.text
-    val forced = pageStarts.filter { it < text.length }.mapTo(HashSet()) { layout.getLineForOffset(it) }
-    // The highest and lowest drawn edges of each line's placeholders.
-    val drawnTop = HashMap<Int, Float>()
-    val drawnBottom = HashMap<Int, Float>()
-    layout.layoutInput.placeholders.forEachIndexed { i, range ->
-        val rect = layout.placeholderRects.getOrNull(i) ?: return@forEachIndexed
-        val line = layout.getLineForOffset(range.start)
-        drawnTop[line] = minOf(drawnTop[line] ?: rect.top, rect.top)
-        drawnBottom[line] = maxOf(drawnBottom[line] ?: rect.bottom, rect.bottom)
-    }
-    return pageBreaks(
-        lineCount = layout.lineCount,
-        top = { line -> minOf(layout.getLineTop(line), drawnTop[line] ?: Float.MAX_VALUE) },
-        bottom = { line -> maxOf(layout.getLineBottom(line), drawnBottom[line] ?: 0f) },
-        height = height,
-        forced = { it in forced },
-        blank = { line ->
-            val end = if (line + 1 < layout.lineCount) layout.getLineStart(line + 1) else text.length
-            text.substring(layout.getLineStart(line), end).isBlank()
+@Composable
+private fun ChunkText(
+    text: AnnotatedString,
+    start: Int,
+    style: TextStyle,
+    inlineContent: Map<String, InlineTextContent>,
+    reader: TextReader,
+    emPx: Float,
+    theme: ReadingTheme,
+    onLayout: (TextLayoutResult) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    // Read while measuring, so not state: the text's layout is ready once it's measured.
+    val measured = remember { arrayOfNulls<TextLayoutResult>(1) }
+    Text(
+        text = text,
+        style = style,
+        inlineContent = inlineContent,
+        onTextLayout = {
+            measured[0] = it
+            layout = it
+            onLayout(it)
         },
+        modifier = modifier
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val height = measured[0]?.let { ceil(chunkHeight(it)).toInt() }?.coerceAtMost(placeable.height) ?: placeable.height
+                layout(placeable.width, height) { placeable.place(0, 0) }
+            }
+            // Its own width, not its longest line's: rules and boxes span the column.
+            .bookBoxes(reader, start, { layout }, emPx, theme),
     )
 }
+
+/** The first line of each [height]-tall page of [layout] (see [TextLines]). */
+internal fun textPageBreaks(layout: TextLayoutResult, height: Float, pageStarts: List<Int> = emptyList()): List<Int> =
+    linesOf(layout, pageStarts).pageLines(height)
+
+/** A book's text sized for a spread's column, in [style], and where its lines fall in a column [columnPx] wide. */
+private class LaidText(val sized: SizedText, val style: TextStyle, val lines: TextLines, val columnPx: Int)
 
 /** A spread's right-hand slot left blank, so the next document starts on the left. */
 private const val BLANK_PAGE = -1
@@ -538,32 +617,52 @@ private fun TextSpreadView(
             color = theme.ink,
             textAlign = if (reader.styled) prefs.overrides.baseAlign(TextAlign.Justify) else TextAlign.Justify,
         )
-        // A picture or table row fits a page, a little under so rounding can't push it over.
-        val sized = rememberSizedText(reader, column, bodyHeight - 2.dp, baseStyle, theme, prefs.bookFonts, prefs.fixedTables, prefs.overrides)
         val emPx = with(density) { prefs.textSize.sp.toPx() }
-        val text = sized.text
-        val style = baseStyle.copy(lineHeightStyle = sized.lineHeightStyle)
         val measurer = rememberTextMeasurer(cacheSize = 0)
         val columnPx = with(density) { column.roundToPx() }.coerceAtLeast(1)
         val bodyPx = with(density) { bodyHeight.toPx() }.coerceAtLeast(1f)
-        // Lay the whole text out once per column width and style, then cut it
-        // into pages of whole lines. Each page then draws only its own text.
-        val layout = remember(text, style, columnPx) {
-            measurer.measure(text, style, placeholders = sized.placeholders, constraints = Constraints(maxWidth = columnPx))
+        // Size the text and lay it out off the main thread, a chunk at a time,
+        // keeping only where each line sits; pages are cut from that, and each
+        // draws only its own text. Until a new layout is ready the last one
+        // stays up, with the text and style it was measured in.
+        val laid by produceState<LaidText?>(null, reader, column, bodyHeight, density, baseStyle, theme, prefs.bookFonts, prefs.fixedTables, prefs.overrides) {
+            value = withContext(Dispatchers.Default) {
+                // A picture or table row fits a page, a little under so rounding can't push it over.
+                val sized = prepare(reader, column, bodyHeight - 2.dp, baseStyle, theme, density, measurer, prefs.bookFonts, prefs.fixedTables, prefs.overrides)
+                val style = baseStyle.copy(lineHeightStyle = sized.lineHeightStyle)
+                val measured = untrimmed(style)
+                val lines = measureLines(sized.text, sized.placeholders, reader.pageStarts) { chunk, placeholders ->
+                    measurer.measure(chunk, measured, placeholders = placeholders, constraints = Constraints(maxWidth = columnPx))
+                }
+                LaidText(sized, style, lines, columnPx)
+            }
         }
-        val starts = remember(layout, bodyPx) { textPageBreaks(layout, bodyPx, reader.pageStarts) }
+        val current = laid
+        if (current == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = theme.muted) }
+            SideEffect {
+                pager.turn = {}
+                pager.jump = { toEnd -> anchor = if (toEnd) reader.text.length else 0 }
+                pager.goTo = { offset -> anchor = offset.coerceIn(0, reader.text.length) }
+                pager.offset = { null }
+            }
+            return@BoxWithConstraints
+        }
+        val sized = current.sized
+        val text = sized.text
+        val style = current.style
+        val lines = current.lines
+        val starts = remember(lines, bodyPx) { lines.pageStarts(bodyPx) }
         val pageCount = starts.size
-        fun startOf(p: Int): Int = if (p >= pageCount) text.length else layout.getLineStart(starts[p])
+        fun startOf(p: Int): Int = if (p >= pageCount) text.length else starts[p]
         fun endOf(p: Int): Int = if (p + 1 >= pageCount) text.length else startOf(p + 1)
         fun pageAt(offset: Int): Int {
             if (pageCount == 0 || offset >= text.length) return pageCount
-            val line = layout.getLineForOffset(offset)
-            val i = starts.binarySearch(line)
-            return if (i >= 0) i else (-i - 2).coerceAtLeast(0)
+            return starts.lastAtMost(offset)
         }
         // Two pages a spread, the end card in the slot after the last page.
         // Each of the book's documents starts a spread, on the left.
-        val leftStarts = remember(layout, starts) { reader.spreadStarts.filter { it < text.length }.mapTo(HashSet()) { pageAt(it) } }
+        val leftStarts = remember(starts) { reader.spreadStarts.filter { it < text.length }.mapTo(HashSet()) { pageAt(it) } }
         val spreads = remember(pageCount, leftStarts) { Spreads(pageCount, coverAlone = false, leftStarts = leftStarts) }
         // Empty text: straight to the end card.
         val slots = spreads.at(pageAt(anchor)).ifEmpty { listOf(pageCount) }
@@ -592,7 +691,7 @@ private fun TextSpreadView(
             onPosition(if (atEnd) last else (startOf(slots.first()).toFloat() / text.length.coerceAtLeast(1) * last).roundToInt())
         }
         // The next spread's pictures, decoded while this one is read.
-        LaunchedEffect(slots, layout) {
+        LaunchedEffect(slots, starts) {
             val next = spreads.at(spreads.turn(slots.first(), 1)).filter { it < pageCount }
             if (next.isNotEmpty() && next != slots) prefetchImages(reader, startOf(next.min()), endOf(next.max()))
         }
@@ -690,7 +789,7 @@ private fun TextSpreadView(
                                 style = style,
                                 inlineContent = sized.inlineContent,
                                 onTextLayout = { pageLayout = it },
-                                modifier = Modifier.requiredWidth(with(density) { columnPx.toDp() })
+                                modifier = Modifier.requiredWidth(with(density) { current.columnPx.toDp() })
                                     .bookBoxes(reader, startOf(p), { pageLayout }, emPx, theme),
                             )
                         }
