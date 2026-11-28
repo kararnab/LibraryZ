@@ -99,7 +99,7 @@ kotlin {
 // BuildInfo.AppVersion for common code (Settings › About), generated from
 // libraryz.version in gradle.properties so it can't drift from the
 // Android versionName.
-val generateBuildInfo by tasks.registering {
+val generateBuildInfo = tasks.register("generateBuildInfo") {
     val version = providers.gradleProperty("libraryz.version")
     val outDir = layout.buildDirectory.dir("generated/buildinfo/commonMain/kotlin")
     inputs.property("version", version)
@@ -119,7 +119,7 @@ kotlin.sourceSets.getByName("commonMain").kotlin.srcDir(generateBuildInfo)
 // The server's library merge cases (internal/library/testdata) as a string
 // constant, so every test target runs them without file IO
 // (LibraryMergeCasesTest).
-val generateMergeCases by tasks.registering {
+val generateMergeCases = tasks.register("generateMergeCases") {
     val cases = rootProject.layout.projectDirectory.file("../internal/library/testdata/merge_cases.json")
     val outDir = layout.buildDirectory.dir("generated/mergecases/commonTest/kotlin")
     inputs.file(cases)
@@ -143,7 +143,7 @@ kotlin.sourceSets.getByName("commonTest").kotlin.srcDir(generateMergeCases)
 // a typed API: one function per event, an enum per enum prop. The app can
 // only send what the catalog lists, and adding an event is an edit to that
 // one reviewed file.
-val generateTelemetryEvents by tasks.registering {
+val generateTelemetryEvents = tasks.register("generateTelemetryEvents") {
     val catalog = rootProject.layout.projectDirectory.file("../internal/telemetry/catalog.json")
     val outDir = layout.buildDirectory.dir("generated/telemetry/commonMain/kotlin")
     inputs.file(catalog)
@@ -207,7 +207,7 @@ kotlin.sourceSets.getByName("commonMain").kotlin.srcDir(generateTelemetryEvents)
 // the emailed https links in the app (androidApp's libraryz.appLinkUrl).
 // libraryz.androidCertSha256: the SHA-256 fingerprint(s) of the app's
 // signing certificate, AA:BB:…, comma-separated. Unset: no file.
-val generateAssetLinks by tasks.registering {
+val generateAssetLinks = tasks.register("generateAssetLinks") {
     val fingerprints = providers.gradleProperty("libraryz.androidCertSha256").orElse("")
     val outDir = layout.buildDirectory.dir("generated/assetlinks/wasmJsMain/resources")
     inputs.property("fingerprints", fingerprints)
