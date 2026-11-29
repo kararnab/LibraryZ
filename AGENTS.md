@@ -73,6 +73,10 @@ docker compose up --build          # API (2 instances behind Kong) on :8080, Pos
 # The frontend is a client, not a service — run it on the host (see below)
 # pointed at http://localhost:8080. Storage lives in the `blobs` volume.
 
+# ARM64 hosts (Oracle Ampere…): `docker compose up --build` on the host just
+# works; from x86, `docker buildx build --platform linux/arm64 .` (the Go
+# build cross-compiles; CI's backend-arm64 job checks both on a real arm64 runner).
+
 # Replace the API instances one at a time (builds first; --no-build to skip):
 scripts/rolling-deploy.sh
 # The services are libraryz-1 / libraryz-2 (one `x-libraryz` template), e.g.
@@ -477,7 +481,7 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   device and go out about once a minute and on `AppExit` (Android
   `onStop`, tab hidden, desktop window closing).
 - **Versions are pinned in `frontend/gradle/libs.versions.toml`** —
-  Kotlin 2.4.21, Compose Multiplatform 1.12.1, AGP 9.4.1 (Gradle 9.8.1,
+  Kotlin 2.4.21, Compose Multiplatform 1.12.2, AGP 9.5.3 (Gradle 9.8.1,
   compileSdk 37). Compose deps use direct coordinates, not the deprecated
   `compose.*` accessors; material-icons-extended is frozen at 1.7.3
   upstream. Bumping any of

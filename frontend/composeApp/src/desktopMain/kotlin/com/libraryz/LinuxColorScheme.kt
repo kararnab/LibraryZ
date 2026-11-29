@@ -37,8 +37,7 @@ object LinuxColorScheme {
     )?.let { out -> portalValue.find(out)?.groupValues?.get(1)?.let { it == "1" } }
 
     private fun readGsettings(): Boolean? =
-        run("gsettings", "get", "org.gnome.desktop.interface", "color-scheme")
-            ?.let { it.contains("prefer-dark") }
+        run("gsettings", "get", "org.gnome.desktop.interface", "color-scheme")?.contains("prefer-dark")
 
     /** Follows the portal's SettingChanged signal for color-scheme. */
     private fun watch() {

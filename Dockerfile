@@ -1,12 +1,19 @@
 # syntax=docker/dockerfile:1
 
 # --- build stage: static binary, no CGO (pgx + glebarez are pure Go) ---
-FROM golang:1.27.4-alpine AS build
+# Runs on the builder's own platform and cross-compiles to the target, so
+# `docker buildx build --platform linux/arm64` (Oracle Ampere, Graviton…)
+# from an x86 machine compiles natively instead of under QEMU. TARGETOS /
+# TARGETARCH are set by BuildKit; a plain `docker build` targets the host.
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+ARG TARGETOS=linux
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/libraryz ./cmd/libraryz
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -o /out/libraryz ./cmd/libraryz
 
 # --- runtime stage ---
 FROM alpine:3.20

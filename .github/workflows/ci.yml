@@ -43,6 +43,7 @@ jobs:
               - 'internal/**'
               - 'pkg/**'
               - 'openapi/**'
+              - 'Dockerfile'
             frontend:
               - *ci
               - 'frontend/**'
@@ -93,6 +94,38 @@ jobs:
         with:
           name: backend-coverage
           path: coverage.out
+
+  # ARM64 (Oracle Ampere, Graviton…): the same tests on a native arm64
+  # runner, plus the image build, so a deploy there isn't the first time
+  # the code runs on ARM. No race detector or coverage: the x86 job has them.
+  backend-arm64:
+    name: Backend (Go, arm64)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test
+        run: go test -count=1 ./...
+
+      - name: Docker image (linux/arm64)
+        run: docker build -t libraryz-api:ci-arm64 .
+
+      - name: Image architecture
+        run: |
+          arch=$(docker image inspect -f '{{.Architecture}}' libraryz-api:ci-arm64)
+          echo "image architecture: $arch"
+          test "$arch" = arm64
 
   # Postgres-only paths: FTS ranking, concurrent approve/reject, advisory
   # locks (migrations, rec training, blob GC). These tests drop and recreate

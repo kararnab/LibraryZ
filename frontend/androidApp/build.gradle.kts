@@ -97,7 +97,7 @@ if (appLinkUrl != null) {
             val task = tasks.register<AppLinksManifest>("${variant.name}AppLinksManifest") {
                 publicUrl.set(appLinkUrl)
             }
-            variant.sources.manifests?.addGeneratedManifestFile(task, AppLinksManifest::manifest)
+            variant.sources.manifests.addGeneratedManifestFile(task, AppLinksManifest::manifest)
         }
     }
 }

@@ -138,10 +138,10 @@ class LibraryState(
 
     // Entries created on this device and not sent yet, which the server's list lacks.
     private fun pendingNew(status: String?, loaded: List<UserBook>): List<UserBook> =
-        pending.map { it.workId }.distinct()
+        pending.asSequence().map { it.workId }.distinct()
             .filter { id -> loaded.none { it.workId == id } }
             .mapNotNull { cache[it] }
-            .filter { status == null || it.status == status }
+            .filter { status == null || it.status == status }.toList()
 
     /** Drops the saved copy, the queue and what's in memory (sign-out). */
     suspend fun forget() {
@@ -322,7 +322,7 @@ class LibraryState(
                     // A removal answers with the entry when the server kept it (changed since elsewhere).
                     if (w.upsert != null) api.upsertLibraryEntry(w.workId, w.upsert) else api.removeFromLibrary(w.workId, w.removedAt)
                 } catch (e: Throwable) {
-                    // Cancelled mid-send: the change goes back first, like a lost
+                    // Canceled mid-send: the change goes back first, like a lost
                     // connection, and the cancellation carries on up.
                     val cancelled = e is CancellationException
                     val ours = withContext(NonCancellable) {
@@ -340,7 +340,7 @@ class LibraryState(
                     mergeLoaded(w.workId)
                     throw e
                 }
-                // The server has it: record that even if cancelled now, or the
+                // The server has it: record that even if canceled now, or the
                 // change would stay in flight for good.
                 val ours = withContext(NonCancellable) {
                     lock.withLock {

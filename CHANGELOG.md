@@ -75,6 +75,14 @@ git log. This changelog tracks tagged releases from `v0.1.0` onward.
   iam's reset flow (`AllowReset`) instead of mirroring iam's throttle
   keys. A request whose client disconnects during the auth check is
   answered 499 instead of 503, so it no longer counts toward the 5xx alert.
+- App dependencies: AGP 9.4.1 → 9.5.3, Compose Multiplatform 1.12.1 →
+  1.12.2, androidx-lifecycle 2.11.0 → 2.11.1, kotlinx-serialization
+  1.11.0 → 1.13.0, kotlinx-browser 0.5.0 → 0.6.1, Ktor 3.6.0 → 3.6.2.
+- The API image builds for ARM64 as well as x86 (Oracle Ampere, Graviton):
+  the Dockerfile cross-compiles from the builder's platform, so
+  `docker buildx build --platform linux/arm64 .` needs no emulation for the
+  Go build. CI runs the backend tests and the image build on an arm64
+  runner too.
 
 ### Fixed
 - Two-page text no longer clips tables and plates at the foot of a page:
