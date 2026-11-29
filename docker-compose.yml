@@ -154,10 +154,14 @@ x-libraryz: &libraryz
   stop_grace_period: 45s
   # A replica that crashes (OOM, panic) comes back by itself; Kong routes
   # around it meanwhile. `docker compose stop` still stops it for good.
+  # Every long-running service has this same policy, so after a reboot or a
+  # Docker restart the whole stack comes back or (once stopped) none of it
+  # does, never the API alone crash-looping without its dependencies.
   restart: unless-stopped
 
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: user
@@ -185,6 +189,7 @@ services:
   # `postgres:5432` directly — do NOT go through pgbouncer for DDL/schema
   # work, transaction-mode pooling makes that surprising.
   pgbouncer:
+    restart: unless-stopped
     image: edoburu/pgbouncer:v1.23.1-p3
     depends_on:
       postgres:
@@ -207,6 +212,7 @@ services:
   # multiply their allowance by the replica count — Redis keeps them global.
   # Nothing durable lives here; losing it only resets the counters.
   redis:
+    restart: unless-stopped
     image: redis:7-alpine
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -226,6 +232,7 @@ services:
   # front; the admin API stays bound to localhost-only and is read-only in
   # DB-less mode, so we don't publish it.
   kong:
+    restart: unless-stopped
     image: kong:3.9.1
     depends_on:
       libraryz-1:
@@ -257,6 +264,7 @@ services:
   # the machine. Same image and digest as CodeAtlas's stack. Messages aren't
   # kept across restarts.
   mailpit:
+    restart: unless-stopped
     image: axllent/mailpit:v1.31.4@sha256:b68349e3a014b90c5610bfb26b2ae36f3892d7b8cf25ee140c6c71c98d2fcf48
     ports:
       - "8025:8025" # inbox UI and API (GET /api/v1/messages)
@@ -268,6 +276,7 @@ services:
   # so any S3-compatible store — AWS S3, R2, B2, SeaweedFS — works the same.
   # Pinned: bump deliberately.
   rustfs:
+    restart: unless-stopped
     image: rustfs/rustfs:1.0.1
     environment:
       RUSTFS_ACCESS_KEY: rustfsadmin
@@ -299,6 +308,7 @@ services:
   # and usage events from Postgres through a role that can read only those
   # tables.
   prometheus:
+    restart: unless-stopped
     image: prom/prometheus:v3.14.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -324,6 +334,7 @@ services:
     restart: "no"
 
   grafana:
+    restart: unless-stopped
     image: grafana/grafana:13.1.8
     depends_on:
       - prometheus
