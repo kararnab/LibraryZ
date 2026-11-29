@@ -203,7 +203,9 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   pdfcpu ≥0.16 takes a `context.Context` on `api.ReadContext`/`WriteContext`.
   **Dependency age: a version may be added or updated only if it was
   published at least 7 days earlier** (`docs/dependency-age-policy.md`;
-  `scripts/check-dep-age.sh` checks Go, and CI runs it on PRs).
+  `scripts/check-dep-age.sh` checks Go, and CI runs it on PRs;
+  the owner's own `github.com/kararnab/*` modules are exempt;
+  owner-approved exceptions go in `scripts/dep-age-exceptions.txt`).
   **Compose runs RustFS, not MinIO** (`rustfs/rustfs`, pinned): MinIO stopped
   publishing images and archived its repo in 2026, so `minio/minio` doesn't
   pull. The client library is still `minio-go` — it's a generic S3 client.
@@ -293,7 +295,7 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
     resolve callback, JS invokes it, Kotlin wraps in
     `suspendCancellableCoroutine`. Look for `awaitHandle` / `awaitBytes`
     in that file. Don't replace those with `.await()`.
-- **Auth is github.com/kararnab/iam v2.4.0 (core module only), bearer
+- **Auth is github.com/kararnab/iam v2.5.0 (core module only), bearer
   mode only.** `internal/auth` wires it: argon2id passwords (8–1024 chars;
   `auth.PasswordPolicy` deliberately overrides iam's 12-char default),
   15m HS256 access JWTs + opaque single-use refresh tokens (reuse revokes the
