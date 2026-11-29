@@ -443,7 +443,7 @@ private fun QueueList(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(title, style = LibraryZ.tokens.bookTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            "${c.contributorName?.takeIf { it.isNotBlank() } ?: "User #${c.contributorId}"} · ${submittedAt(c.createdAt)}",
+                            "${contributorLabel(c)} · ${submittedAt(c.createdAt)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -487,7 +487,7 @@ private fun SuggestionDetail(
     decide: (Contribution, Boolean) -> Unit,
 ) {
     var sideBySide by remember { mutableStateOf(false) }
-    val who = c.contributorName?.takeIf { it.isNotBlank() } ?: "User #${c.contributorId}"
+    val who = contributorLabel(c)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(
             Modifier.padding(horizontal = if (wide) 32.dp else 16.dp).padding(top = if (wide) 24.dp else 4.dp, bottom = if (wide) 20.dp else 18.dp),
@@ -727,3 +727,8 @@ private fun QueueSkeleton() {
         }
     }
 }
+
+/** The contributor's name; id 0 is a deleted account (internal/account.DeletedUser). */
+internal fun contributorLabel(c: Contribution): String =
+    c.contributorName?.takeIf { it.isNotBlank() }
+        ?: if (c.contributorId == 0L) "Deleted account" else "User #${c.contributorId}"

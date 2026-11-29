@@ -225,11 +225,12 @@ services:
               limit_by: ip
               fault_tolerant: true
 
-      # POST /me/password — authenticated; the current password is checked
-      # under the app's login throttles, so this only blunts floods.
+      # POST /me/password, POST /me/email, DELETE /me — authenticated; the
+      # current password is checked under the app's login throttles, so this
+      # only blunts floods.
       - name: me-password
-        paths: ["~/me/password$"]
-        methods: [POST]
+        paths: ["~/me/(password|email)$", "~/me$"]
+        methods: [POST, DELETE]
         strip_path: false
         plugins:
           - name: rate-limiting

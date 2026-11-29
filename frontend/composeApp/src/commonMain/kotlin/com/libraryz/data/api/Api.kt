@@ -75,6 +75,15 @@ data class TokenRequest(val token: String)
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 
 @Serializable
+data class ChangeEmailRequest(val currentPassword: String, val newEmail: String)
+
+@Serializable
+data class DeleteAccountRequest(val password: String)
+
+@Serializable
+data class VerifiedEmail(val email: String = "")
+
+@Serializable
 data class CreateWorkRequest(
     val title: String,
     val authors: String? = null,
@@ -446,6 +455,55 @@ class ApiClient(
         }
     }
 
+    /**
+     * Authenticated. Emails a confirmation link to [newEmail] after checking
+     * [currentPassword]; nothing changes until it's followed (or its code
+     * entered: [completeEmailVerification]). `/auth/me` shows the address
+     * as `pending_email` meanwhile. 403 = wrong password, 409 = the address
+     * has an account, 400 = invalid or unchanged, 429 = throttled (the
+     * sign-in budget, or the confirmation email's cooldown).
+     */
+    suspend fun changeEmail(currentPassword: String, newEmail: String) {
+        val resp = client.post("$baseUrl/me/email") { setBody(ChangeEmailRequest(currentPassword, newEmail)) }
+        if (!resp.status.isSuccess()) {
+            throw ApiException(
+                resp.status.value, resp.bodyAsText(), "email change failed",
+                retryAfterSeconds = resp.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull(),
+            )
+        }
+    }
+
+    /**
+     * Authenticated. Deletes the account after checking [password]. Every
+     * session ends, this one included: the caller signs out locally after.
+     * 403 = wrong password, 429 = throttled.
+     */
+    suspend fun deleteAccount(password: String) {
+        val resp = client.delete("$baseUrl/me") { setBody(DeleteAccountRequest(password)) }
+        if (!resp.status.isSuccess()) {
+            throw ApiException(
+                resp.status.value, resp.bodyAsText(), "account deletion failed",
+                retryAfterSeconds = resp.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull(),
+            )
+        }
+    }
+
+    /**
+     * Authenticated. Everything the server keeps about the account as JSON
+     * ([library] = false), or the library as CSV ([library] = true), named
+     * as the server chose.
+     */
+    suspend fun exportAccount(library: Boolean = false): DownloadedFile {
+        val resp = client.get("$baseUrl/me/export" + if (library) "/library.csv" else "")
+        if (!resp.status.isSuccess()) {
+            throw ApiException(resp.status.value, resp.bodyAsText(), "export failed")
+        }
+        return DownloadedFile(
+            filename = resp.headers[HttpHeaders.ContentDisposition]?.let(::parseContentDispositionFilename),
+            bytes = resp.body(),
+        )
+    }
+
     // ----- Password reset & email verification -----
     //
     // Client side of a contract the backend implements on top of iam's
@@ -485,12 +543,18 @@ class ApiClient(
         }
     }
 
-    /** Anonymous. Confirms the address the emailed [token] was sent to. */
-    suspend fun completeEmailVerification(token: String) {
+    /**
+     * Anonymous. Confirms the address the emailed [token] was sent to: the
+     * account's own, or the new one of an email change (which then takes
+     * over). Returns the confirmed address when the server says it.
+     * 409 = an email change to an address that got an account meanwhile.
+     */
+    suspend fun completeEmailVerification(token: String): String? {
         val resp = client.post("$baseUrl/auth/email-verification/complete") { setBody(TokenRequest(token)) }
         if (!resp.status.isSuccess()) {
             throw ApiException(resp.status.value, resp.bodyAsText(), "email verification failed")
         }
+        return catchingNonCancel { resp.body<VerifiedEmail>().email }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     // ----- Catalog -----

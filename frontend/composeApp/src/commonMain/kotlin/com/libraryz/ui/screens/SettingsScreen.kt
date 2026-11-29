@@ -18,14 +18,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DevicesOther
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Password
+import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -89,6 +92,10 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onSignOutEverywhere: () -> Unit,
     onChangePassword: () -> Unit,
+    onChangeEmail: () -> Unit,
+    onDeleteAccount: () -> Unit,
+    /** Saves the account's data ([library]: just the library, as CSV); null where files can't be saved. */
+    onExport: ((library: Boolean) -> Unit)?,
     books: BookCache,
     telemetry: TelemetryConsent,
     onTelemetryChange: (crashReports: Boolean, usage: Boolean) -> Unit,
@@ -100,6 +107,7 @@ fun SettingsScreen(
     var editServer by remember { mutableStateOf(false) }
     var pickLimit by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var pickExport by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Scaffold(
         modifier = modifier,
@@ -169,6 +177,28 @@ fun SettingsScreen(
                     subtitle = "You’ll stay signed in here; other devices are signed out",
                     onClick = onChangePassword,
                 )
+                SettingsRow(
+                    icon = Icons.Rounded.AlternateEmail,
+                    title = "Change email",
+                    subtitle = user?.pendingEmail?.let { "Waiting for you to confirm $it" }
+                        ?: "Confirmed by a link sent to the new address",
+                    onClick = onChangeEmail,
+                )
+                if (onExport != null) {
+                    SettingsRow(
+                        icon = Icons.Rounded.Download,
+                        title = "Download your data",
+                        subtitle = "Your library, notes, uploads and edit suggestions",
+                        onClick = { pickExport = true },
+                    )
+                }
+                SettingsRow(
+                    icon = Icons.Rounded.PersonRemove,
+                    title = "Delete account",
+                    subtitle = "Removes your library and sign-in for good",
+                    tint = MaterialTheme.colorScheme.error,
+                    onClick = onDeleteAccount,
+                )
 
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 SectionLabel("Sessions")
@@ -215,6 +245,13 @@ fun SettingsScreen(
                 SettingsRow(icon = Icons.Rounded.Info, title = "Version", subtitle = AppVersion, onClick = null)
             }
         }
+    }
+
+    if (pickExport && onExport != null) {
+        ExportDialog(
+            onPick = { library -> pickExport = false; onExport(library) },
+            onDismiss = { pickExport = false },
+        )
     }
 
     if (showWhatsSent) {
@@ -407,4 +444,37 @@ private fun limitLabel(bytes: Long): String = when {
     bytes % (1024 * BookCache.MB) == 0L -> "${bytes / (1024 * BookCache.MB)} GB"
     bytes % BookCache.MB == 0L -> "${bytes / BookCache.MB} MB"
     else -> formatBytes(bytes)
+}
+
+/** Settings › Download your data: everything (JSON), or just the library (CSV). */
+@Composable
+private fun ExportDialog(onPick: (library: Boolean) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Download your data") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ExportChoice(
+                    "Everything",
+                    "Your account, library, notes, uploads, edit suggestions and signed-in devices, as JSON",
+                ) { onPick(false) }
+                ExportChoice(
+                    "Library only",
+                    "One row per book, as CSV, for a spreadsheet or another reading app",
+                ) { onPick(true) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ExportChoice(title: String, body: String, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

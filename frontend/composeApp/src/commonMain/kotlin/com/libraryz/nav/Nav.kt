@@ -27,6 +27,8 @@ sealed interface Screen {
     data object ForYou : Screen
     data object Settings : Screen
     data object ChangePassword : Screen
+    data object ChangeEmail : Screen
+    data object DeleteAccount : Screen
     // Account recovery. The last two are opened from emailed links and
     // work signed in or out.
     data class ForgotPassword(val email: String = "") : Screen
@@ -75,5 +77,7 @@ fun needsConnection(s: Screen): String? = when (s) {
     Screen.ContributionQueue -> "The review queue needs a connection to the library."
     Screen.ForYou -> "For You needs a connection to the library."
     Screen.ChangePassword -> "Changing your password needs a connection to the library."
+    Screen.ChangeEmail -> "Changing your email needs a connection to the library."
+    Screen.DeleteAccount -> "Deleting your account needs a connection to the library."
     else -> null
 }

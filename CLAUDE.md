@@ -249,6 +249,20 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   answers `fits` + `retry_after_seconds` from the same `Admit`, and the
   Upload sheet preflights with it. Kong's per-IP upload limit (30/hr) is
   only a flood guard. `server.Deps.UploadQuota` zero value = no quota (tests).
+- **Account deletion + export (`internal/account`).** `DELETE /me` and
+  `GET /me/export` reach every table that names a user **by table name**
+  (raw SQL), so a new table or column holding a user id must be added to
+  `Service.Delete` (deleted, or set to `DeletedUser` = 0 / NULL when the
+  row must outlive the account) and, if it's the person's data, to
+  `Export`; `TestDeleteAccount` lists the tables it checks. Password
+  re-checks for sensitive changes (`POST /me/email`, `DELETE /me`) go
+  through `auth.RecheckPassword`: a login under the login throttles whose
+  session is revoked at once (iam has no public check-password call). A
+  wrong password is 403, as for change password. **Email change** stores
+  `users.pending_email` and issues iam's verification token for the new
+  address; `CompleteEmailVerification` applies the switch (email, the
+  password identity and credential) when the token's address is the
+  pending one, and mails the old address (`email_changed`).
 - **Moderator promotion (v0): there is no admin endpoint.** Moderation is
   the RBAC role `moderator` in `user_roles`; grant it in the DB directly.
   Postgres or sqlite:

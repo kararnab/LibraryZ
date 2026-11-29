@@ -15,7 +15,9 @@ import com.libraryz.ui.screens.VerifyEmailBanner
 import com.libraryz.ui.screens.VerifyEmailScreen
 import com.libraryz.ui.screens.ResetPasswordScreen
 import com.libraryz.ui.screens.ForgotPasswordScreen
+import com.libraryz.ui.screens.ChangeEmailScreen
 import com.libraryz.ui.screens.ChangePasswordScreen
+import com.libraryz.ui.screens.DeleteAccountScreen
 import com.libraryz.data.launchDeepLink
 import com.libraryz.data.DeepLinkInbox
 import com.libraryz.data.appLinkUrl
@@ -603,6 +605,27 @@ internal fun Root(
         }
     }
 
+    // Settings › Download your data: the whole export (JSON) or the library (CSV).
+    val exportData: ((Boolean) -> Unit)? = if (!isDownloadSupported) null else { libraryOnly ->
+        scope.launch {
+            val file = try {
+                api.exportAccount(libraryOnly)
+            } catch (e: Throwable) {
+                e.rethrowIfCancelled()
+                snackbar.showSnackbar("Couldn’t download your data. ${api.describe(e)}")
+                return@launch
+            }
+            try {
+                val name = file.filename?.let(::safeDownloadName)
+                    ?: if (libraryOnly) "libraryz-library.csv" else "libraryz-export.json"
+                snackbar.showSnackbar("Saved to ${saveDownload(name, file.bytes)}")
+            } catch (e: Throwable) {
+                e.rethrowIfCancelled()
+                snackbar.showSnackbar("Couldn’t save the file: ${e.message ?: "unknown error"}")
+            }
+        }
+    }
+
     // Personal-library handlers, shared by compact + expanded WorkDetail.
     val libraryUpsert: (String, UpsertLibraryRequest) -> Unit = { workId, req ->
         LibraryStatusSetStatus.entries.firstOrNull { it.wire == req.status }?.let { telemetry.track(Events.libraryStatusSet(it)) }
@@ -893,6 +916,32 @@ internal fun Root(
                 onForgotPassword = { nav.push(Screen.ForgotPassword(auth.user?.email.orEmpty())) },
             )
 
+            s == Screen.ChangeEmail -> ChangeEmailScreen(
+                api = api,
+                user = auth.user,
+                onBack = { nav.pop() },
+                onRequested = { auth.reloadUser() },
+                onHaveCode = { code -> nav.push(Screen.VerifyEmail(code)) },
+                onForgotPassword = { nav.push(Screen.ForgotPassword(auth.user?.email.orEmpty())) },
+            )
+
+            s == Screen.DeleteAccount -> DeleteAccountScreen(
+                api = api,
+                user = auth.user,
+                onBack = { nav.pop() },
+                onExport = exportData?.let { export -> { export(false) } },
+                onDeleted = {
+                    // Every session ended with the account: forget this
+                    // device's copy too. Clearing the session lands on sign-in.
+                    scope.launch {
+                        library.forget()
+                        auth.clear()
+                        snackbar.showSnackbar("Your account was deleted.")
+                    }
+                },
+                onForgotPassword = { nav.push(Screen.ForgotPassword(auth.user?.email.orEmpty())) },
+            )
+
             s == Screen.Settings -> SettingsScreen(
                 user = auth.user,
                 serverUrl = serverUrl,
@@ -902,6 +951,9 @@ internal fun Root(
                 onSignOut = logout,
                 onSignOutEverywhere = logoutEverywhere,
                 onChangePassword = { nav.push(Screen.ChangePassword) },
+                onChangeEmail = { nav.push(Screen.ChangeEmail) },
+                onDeleteAccount = { nav.push(Screen.DeleteAccount) },
+                onExport = exportData,
                 books = books,
                 telemetry = telemetry.consent,
                 onTelemetryChange = { crashes, usage -> scope.launch { telemetry.setConsent(crashes, usage) } },
@@ -963,10 +1015,10 @@ internal fun Root(
                 }
             }
             // Upload is a destination of its own on the rail; Change
-            // password is a page of Settings.
+            // password / email and Delete account are pages of Settings.
             val selected = when {
                 nav.current is Screen.Upload -> nav.current
-                s == Screen.ChangePassword -> Screen.Settings
+                s == Screen.ChangePassword || s == Screen.ChangeEmail || s == Screen.DeleteAccount -> Screen.Settings
                 else -> s
             }
             when (chromeOf(s, entry.expanded)) {

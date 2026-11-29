@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>Your LibraryZ email was changed</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f3efe7;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f3efe7;font-size:1px;line-height:1px;">Your account's email is now {{.Email}}.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f3efe7;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+<tr><td style="padding:0 4px 16px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#1d1c18;">Library<span style="color:#2e5e4e;">Z</span></td></tr>
+<tr><td style="background-color:#fbf8f2;border:1px solid #cdc8bc;border-radius:14px;padding:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d1c18;">
+<h1 style="margin:0 0 20px;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.3;font-weight:600;color:#1d1c18;">Your email was changed</h1>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.55;">Hi {{.DisplayName}},</p>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.55;">The email address of your LibraryZ account was changed from <strong style="font-weight:600;">{{.OldEmail}}</strong> to <strong style="font-weight:600;">{{.Email}}</strong>. From now on you sign in with {{.Email}}, and account emails go there.</p>
+<p style="margin:0 0 16px;font-size:16px;line-height:1.55;">If you made this change, there's nothing more to do.</p>
+<p style="margin:0;font-size:16px;line-height:1.55;">If you didn't, someone who knows your password may have signed in to your account.{{if .CanReply}} Reply to this email and we'll help you get it back.{{end}}</p>
+</td></tr>
+<tr><td style="padding:16px 4px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.55;color:#4a4740;">You're getting this email because {{.OldEmail}} was the address of a LibraryZ account until just now.</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

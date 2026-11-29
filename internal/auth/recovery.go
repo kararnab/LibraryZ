@@ -201,6 +201,11 @@ func (h *Handler) RequestEmailVerification(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	capped, err := h.sendVerification(r, &u)
+	if err == nil && capped == "" && u.PendingEmail != nil {
+		// The new token replaced the pending change's: that link is dead.
+		err = h.auth.db.WithContext(r.Context()).Model(&User{}).Where("id = ?", uid).
+			Update("pending_email", nil).Error
+	}
 	switch {
 	case errors.Is(err, iam.ErrInvalidEmail):
 		http.Error(w, errMsgInvalidEmail, http.StatusBadRequest)
@@ -254,9 +259,22 @@ func (h *Handler) CompleteEmailVerification(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if res.RowsAffected == 0 {
-		// The account's address changed since the link was sent.
-		http.Error(w, msgGone, http.StatusGone)
-		return
+		// Not the account's address: the link confirms an email change, or
+		// the address changed since it was sent.
+		u, old, err := h.auth.applyEmailChange(r.Context(), uid, verified.Email)
+		switch {
+		case errors.Is(err, errEmailTaken):
+			http.Error(w, errMsgEmailExists, http.StatusConflict)
+			return
+		case err != nil:
+			log.Printf("auth: email change for user %d: %v", uid, err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		case old == "":
+			http.Error(w, msgGone, http.StatusGone)
+			return
+		}
+		h.sendTo(KindEmailChanged, u, old, emailData{Email: verified.Email, OldEmail: old}, "", 0, func() {})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"email": verified.Email})

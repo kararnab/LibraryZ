@@ -410,11 +410,120 @@ paths:
         "403": { description: Current password is incorrect }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /me/email:
+    post:
+      operationId: requestEmailChange
+      tags: [auth]
+      summary: Change the caller's sign-in email (confirmed by a link)
+      description: >-
+        Checks the current password under the login throttles (a wrong one is
+        403 and counts as a failed login), then emails a confirmation link to
+        the new address and records it as `pending_email` on `/auth/me`.
+        Nothing changes until the link is followed through
+        `/auth/email-verification/complete`; then sign-in moves to the new
+        address, it counts as verified, and the old address gets a notice.
+        Sessions stay signed in. A newer request replaces the pending one.
+        The confirmation email has its own cap (2-minute cooldown, five a day).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_email]
+              properties:
+                current_password: { type: string, maxLength: 1024 }
+                new_email: { type: string, format: email, maxLength: 254 }
+      responses:
+        "202": { description: Confirmation link sent to the new address }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Current password is incorrect }
+        "409": { description: The new address already has an account }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /me:
+    delete:
+      operationId: deleteAccount
+      tags: [auth]
+      summary: Delete the caller's account
+      description: >-
+        Checks the password under the login throttles (403 when wrong), then
+        deletes the account and everything personal in one transaction: the
+        library, notes, ratings, dismissed recommendations, pending and
+        rejected edit suggestions, sessions, tokens and roles. Uploaded
+        editions and approved edits stay in the catalog, attributed to no one
+        (uploader / contributor id 0). Every session ends; access tokens stop
+        working at once. The address may sign up again as a new account.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, maxLength: 1024 }
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Password is incorrect }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /me/export:
+    get:
+      operationId: exportAccount
+      tags: [auth]
+      summary: Download everything kept about the caller (JSON)
+      description: >-
+        The account, library (with each work's title), edit suggestions,
+        uploads, works created, dismissed recommendations and active sessions.
+        No secrets (password or token hashes) and no recommendation factors.
+        Served as an attachment.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The export
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /me/export/library.csv:
+    get:
+      operationId: exportLibraryCsv
+      tags: [library]
+      summary: Download the caller's library as CSV
+      description: >-
+        RFC 4180 with a header row (work_id, title, authors, isbn, status,
+        shelf, rating, current_page, total_pages, progress_percent,
+        started_at, finished_at, added_at, updated_at, notes). A cell starting
+        with = + - @ gets a leading apostrophe so spreadsheets don't run it as
+        a formula.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The library
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /auth/email-verification/complete:
     post:
       operationId: completeEmailVerification
       tags: [auth]
       summary: Confirm an address with a verification token (anonymous)
+      description: >-
+        Verifies the account's current address, or, for a link sent by
+        `POST /me/email`, switches the account to the new address.
       requestBody:
         required: true
         content:
@@ -426,6 +535,7 @@ paths:
           content:
             application/json:
               schema: { type: object, properties: { email: { type: string, format: email } } }
+        "409": { description: Confirms an email change to an address that got an account meanwhile }
         "410": { description: Token unknown, used or expired, or the account's address changed }
 
   /auth/me:
@@ -1559,6 +1669,7 @@ components:
         roles:        { type: array, items: { type: string }, example: [moderator] }
         is_moderator: { type: boolean, description: "`roles` contains `moderator`" }
         email_verified: { type: boolean, description: "the user followed a verification link for their current address" }
+        pending_email: { type: string, format: email, description: "the new address an email change (POST /me/email) waits to confirm; absent when none" }
 
     Session:
       type: object

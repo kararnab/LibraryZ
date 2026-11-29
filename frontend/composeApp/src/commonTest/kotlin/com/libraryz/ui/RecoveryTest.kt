@@ -61,6 +61,7 @@ class RecoveryTest {
         fun api(s: Int) = ApiException(s, "", "x")
         assertEquals(RecoveryProblem.Throttled, classifyRecoveryError(api(429)))
         assertEquals(RecoveryProblem.InvalidLink, classifyRecoveryError(api(410)))
+        assertEquals(RecoveryProblem.AddressTaken, classifyRecoveryError(api(409)))
         assertEquals(RecoveryProblem.Other, classifyRecoveryError(api(500)))
         assertEquals(RecoveryProblem.Network, classifyRecoveryError(RuntimeException("offline")))
     }

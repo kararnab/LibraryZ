@@ -12,6 +12,7 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/kararnab/iam/v2/policy"
 	"github.com/kararnab/iam/v2/ratelimit"
+	"github.com/kararnab/libraryZ/internal/account"
 	"github.com/kararnab/libraryZ/internal/auth"
 	"github.com/kararnab/libraryZ/internal/catalog"
 	"github.com/kararnab/libraryZ/internal/contribution"
@@ -92,6 +93,8 @@ func New(d Deps) (http.Handler, error) {
 		return a.HTTP.RequirePermission(action, resource, nil)(h)
 	}
 
+	accountH := account.NewHandler(account.NewService(d.DB), a)
+
 	catSvc := catalog.NewService(d.DB, d.Storage)
 	catSvc.SetUploadQuota(d.UploadQuota)
 	catH := catalog.NewHandler(catSvc, d.MaxUploadBytes)
@@ -150,6 +153,10 @@ func New(d Deps) (http.Handler, error) {
 	authed.HandleFunc("/auth/logout-all", authH.LogoutAll).Methods(http.MethodPost)
 	authed.HandleFunc("/me/email-verification", authH.RequestEmailVerification).Methods(http.MethodPost)
 	authed.HandleFunc("/me/password", authH.ChangePassword).Methods(http.MethodPost)
+	authed.HandleFunc("/me/email", authH.RequestEmailChange).Methods(http.MethodPost)
+	authed.HandleFunc("/me", accountH.Delete).Methods(http.MethodDelete)
+	authed.HandleFunc("/me/export", accountH.Export).Methods(http.MethodGet)
+	authed.HandleFunc("/me/export/library.csv", accountH.ExportLibraryCSV).Methods(http.MethodGet)
 	authed.HandleFunc("/me/sessions", authH.ListSessions).Methods(http.MethodGet)
 	authed.HandleFunc("/me/sessions/{id}", authH.RevokeSession).Methods(http.MethodDelete)
 	authed.HandleFunc("/works", catH.CreateWork).Methods(http.MethodPost)

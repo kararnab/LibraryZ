@@ -73,11 +73,22 @@ class EpubImagesTest {
             }
         }
         try {
+            // The book is parsed, measured and its pictures decoded off the
+            // main thread, so wait until the frame stops changing (unchanged
+            // for a second) rather than a fixed time: a slow CI runner can
+            // take longer than any fixed wait (these tests were flaky at 3 s).
             var frame = scene.render(System.nanoTime())
-            val until = System.currentTimeMillis() + 3_000
-            while (System.currentTimeMillis() < until) {
+            var last = signature(frame)
+            val start = System.currentTimeMillis()
+            var stableSince = start
+            while (true) {
                 Thread.sleep(16)
                 frame = scene.render(System.nanoTime())
+                val now = System.currentTimeMillis()
+                val sig = signature(frame)
+                if (sig != last) { last = sig; stableSince = now }
+                if (now - start >= 1_500 && now - stableSince >= 1_000) break
+                if (now - start >= 30_000) break
             }
             System.getenv("LIBRARYZ_TEST_SHOTS")?.let { dir ->
                 File(dir, "$name.png").writeBytes(frame.encodeToData(EncodedImageFormat.PNG)!!.bytes)
@@ -87,6 +98,10 @@ class EpubImagesTest {
             scene.close()
         }
     }
+
+    /** A cheap fingerprint of a frame's pixels, to tell when rendering has settled. */
+    private fun signature(frame: Image): Int =
+        org.jetbrains.skia.Bitmap.makeFromImage(frame).readPixels()?.contentHashCode() ?: 0
 
     /** Pixels that are clearly the test's red. */
     private fun redPixels(frame: Image): Int =

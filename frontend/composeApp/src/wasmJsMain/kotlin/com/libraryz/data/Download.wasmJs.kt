@@ -19,7 +19,8 @@ actual suspend fun saveDownload(name: String, bytes: ByteArray): String {
     val arr = Int8Array(bytes.size)
     for (i in bytes.indices) arr[i] = bytes[i]
     triggerBrowserDownload(name, arr)
-    return "Saved to your browser's downloads."
+    // A place, like the other platforms' paths: callers say "Saved to …".
+    return "your browser’s downloads"
 }
 
 @JsFun(

@@ -9,7 +9,63 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; background: #FEF7FF; }
+    /* The app's palette (theme/Theme.kt), so loading and the notice below
+       match it instead of flashing another colour. */
+    :root {
+      --surface: #FBF8F2; --on-surface: #1D1C18; --muted: #4A4740; --outline: #CDC8BC;
+      --card: #F6F2EA; --primary: #2E5E4E; --on-primary: #FFFFFF; --primary-container: #C6E7D8;
+      --on-primary-container: #0A3428; --chip: #EAE6DC; --ok: #2E5E4E; --bad: #B3261E;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface: #15140F; --on-surface: #E8E3D9; --muted: #CBC6BA; --outline: #4A4740;
+        --card: #1D1C17; --primary: #98D1BB; --on-primary: #003828; --primary-container: #15473A;
+        --on-primary-container: #B4EDD6; --chip: #2C2A25; --ok: #98D1BB; --bad: #F2B8B5;
+      }
+    }
+    html, body { margin: 0; padding: 0; height: 100%; background: var(--surface); }
+
+    /* The app's own typefaces, from its bundled resources. */
+    @font-face { font-family: "Literata"; src: url("composeResources/libraryz.composeapp.generated.resources/font/literata.ttf") format("truetype"); font-weight: 200 900; font-display: swap; }
+    @font-face { font-family: "Figtree"; src: url("composeResources/libraryz.composeapp.generated.resources/font/figtree.ttf") format("truetype"); font-weight: 300 900; font-display: swap; }
+
+    /* Shown instead of the app when this browser can't run it (see below). */
+    #unsupported { display: none; box-sizing: border-box; min-height: 100%; padding: 48px 16px;
+      justify-content: center; align-items: flex-start; color: var(--on-surface);
+      font: 16px/1.6 "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased; }
+    #unsupported * { box-sizing: border-box; }
+    .lz-page { width: 100%; max-width: 560px; animation: lz-in .5s cubic-bezier(.2,0,0,1) both; }
+    @media (prefers-reduced-motion: reduce) { .lz-page { animation: none; } }
+    @keyframes lz-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    .lz-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 40px; }
+    .lz-brand img { width: 44px; height: 44px; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 4px 12px rgba(0,0,0,.08); }
+    .lz-brand span { font: 600 22px "Literata", Georgia, serif; letter-spacing: -.01em; }
+    .lz-brand b { color: var(--primary); font-weight: 600; }
+    .lz-page h1 { font: 600 clamp(28px, 6vw, 36px)/1.2 "Literata", Georgia, serif; letter-spacing: -.015em; margin: 0 0 12px; }
+    .lz-lead { color: var(--muted); font-size: 17px; margin: 0 0 32px; }
+    .lz-steps { list-style: none; margin: 0 0 32px; padding: 8px; background: var(--card);
+      border: 1px solid var(--outline); border-radius: 20px; }
+    .lz-steps li { display: grid; grid-template-columns: 32px 1fr; gap: 16px; padding: 16px; }
+    .lz-steps li + li { border-top: 1px solid var(--outline); }
+    .lz-num { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; font-size: 14px; }
+    .lz-steps strong { display: block; font-weight: 600; margin-bottom: 2px; }
+    .lz-steps p { margin: 0; color: var(--muted); font-size: 15px; }
+    .lz-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 32px; }
+    .lz-button { appearance: none; border: 0; cursor: pointer; height: 48px; padding: 0 28px; border-radius: 24px;
+      background: var(--primary); color: var(--on-primary); font: 600 16px "Figtree", sans-serif;
+      transition: box-shadow .2s, transform .2s; }
+    .lz-button:hover { box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+    .lz-button:active { transform: scale(.98); }
+    .lz-button:focus-visible, .lz-details summary:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+    .lz-details { color: var(--muted); font-size: 14px; }
+    .lz-details summary { cursor: pointer; width: fit-content; border-radius: 6px; }
+    .lz-details dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 12px 0 0;
+      padding: 16px; background: var(--chip); border-radius: 12px; }
+    .lz-details dt { color: var(--on-surface); font-weight: 600; }
+    .lz-details dd { margin: 0; overflow-wrap: anywhere; }
+    .lz-ok { color: var(--ok); } .lz-bad { color: var(--bad); }
   </style>
   <!-- pdf.js v3.11.x is the last build that exposes a UMD global
        (pdfjsLib). v4 went ESM-only and is harder to wire from @JsFun.
@@ -22,6 +78,70 @@
   </script>
 </head>
 <body>
-  <script src="composeApp.js"></script>
+  <main id="unsupported" role="alert">
+    <div class="lz-page">
+      <div class="lz-brand"><img src="icon-192.png" alt="" width="44" height="44"><span>Library<b>Z</b></span></div>
+      <h1>This browser can’t open LibraryZ</h1>
+      <p class="lz-lead" id="lz-lead">LibraryZ runs in your browser using modern web technology that this browser doesn’t offer right now. It usually takes a minute to fix.</p>
+      <ol class="lz-steps" id="lz-steps">
+        <li data-step="update"><span class="lz-num">1</span><div><strong>Use an up-to-date browser</strong>
+          <p>Chrome or Edge 119 and later, Firefox 120 and later, or Safari 18.2 and later.</p></div></li>
+        <li data-step="gpu"><span class="lz-num">2</span><div><strong>Turn on graphics acceleration</strong>
+          <p>In your browser’s settings, allow hardware or graphics acceleration (in Chrome: Settings › System), then restart the browser.</p></div></li>
+        <li data-step="app"><span class="lz-num">3</span><div><strong>Or use the LibraryZ app</strong>
+          <p>The desktop and Android apps work without a browser, and keep your books available offline.</p></div></li>
+      </ol>
+      <div class="lz-actions"><button class="lz-button" type="button" onclick="location.reload()">Reload</button></div>
+      <details class="lz-details">
+        <summary>Technical details</summary>
+        <dl>
+          <dt>WebAssembly GC</dt><dd id="lz-gc"></dd>
+          <dt>WebGL 2</dt><dd id="lz-gl"></dd>
+          <dt>Browser</dt><dd id="lz-ua"></dd>
+        </dl>
+      </details>
+    </div>
+  </main>
+  <script>
+    // The app is Kotlin/Wasm (needs WebAssembly GC) drawing through Skia on
+    // WebGL 2. Without either it dies on startup with a stack trace, or a
+    // blank page in production, so check first and explain instead.
+    (function () {
+      function wasmGc() {
+        // A module with one empty struct type: valid only with Wasm GC.
+        try {
+          return typeof WebAssembly === "object" &&
+            WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 3, 1, 95, 0]));
+        } catch (e) { return false; }
+      }
+      function webgl2() {
+        try { return !!document.createElement("canvas").getContext("webgl2"); } catch (e) { return false; }
+      }
+      var gc = wasmGc(), gl = webgl2();
+      if (gc && gl) {
+        var app = document.createElement("script");
+        app.src = "composeApp.js";
+        document.body.appendChild(app);
+        return;
+      }
+      function status(id, ok, yes, no) {
+        var el = document.getElementById(id);
+        el.textContent = ok ? yes : no;
+        el.className = ok ? "lz-ok" : "lz-bad";
+      }
+      status("lz-gc", gc, "Supported", "Not supported");
+      status("lz-gl", gl, "Available", "Unavailable (turned off or blocked)");
+      document.getElementById("lz-ua").textContent = navigator.userAgent;
+      if (gc && !gl) {
+        // A modern browser with graphics turned off: lead with that step.
+        document.getElementById("lz-lead").textContent =
+          "LibraryZ draws its pages with your device’s graphics (WebGL 2), which is turned off or blocked in this browser. It usually takes a minute to fix.";
+        var steps = document.getElementById("lz-steps"), gpu = steps.querySelector('[data-step="gpu"]');
+        steps.insertBefore(gpu, steps.firstChild);
+        steps.querySelectorAll(".lz-num").forEach(function (n, i) { n.textContent = i + 1; });
+      }
+      document.getElementById("unsupported").style.display = "flex";
+    })();
+  </script>
 </body>
 </html>

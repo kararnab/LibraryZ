@@ -1,0 +1,17 @@
+Hi {{.DisplayName}},
+
+You asked to change your LibraryZ email to {{.Email}}. Confirm it's yours and it becomes the address you sign in with; until then nothing changes.
+
+Open this link within {{.Lifetime}}:
+
+{{.Link}}
+
+Using the LibraryZ app? In Settings › Account › Change email, choose “Have a code?” and enter:
+
+{{.Code}}
+{{if .CanReply}}
+Questions? Reply to this email.
+{{end}}
+—
+LibraryZ
+You're getting this email because someone asked to move a LibraryZ account to {{.Email}}. If that wasn't you, ignore it: the account stays where it is.
