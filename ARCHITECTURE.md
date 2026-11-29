@@ -274,7 +274,7 @@ real time.
 
 ## Auth + moderation
 
-Built on [kararnab/iam](https://github.com/kararnab/iam) v2.4.0 (core
+Built on [kararnab/iam](https://github.com/kararnab/iam) v2.5.0 (core
 module only). `internal/auth` wires it up; iam does the security-sensitive
 parts, LibraryZ supplies storage and endpoints.
 
@@ -459,6 +459,31 @@ Measured on the compose stack (2026-10-11), with ~25 requests/s through Kong
 requests, a `SIGKILL` of one instance 0 of 1,044. On one machine this is
 deploy and crash resilience, not machine-level HA: Postgres, Redis and S3
 are still single.
+
+### TLS (for the first deployment)
+
+Compose serves plain HTTP on :8080; TLS is terminated by whatever sits in
+front of Kong. Pick a terminator that negotiates the **hybrid post-quantum
+key exchange X25519MLKEM768**, so recorded sign-ins and refresh tokens can't
+be decrypted later. Caddy ≥ 2.10 (checked on 2.10.2 and 2.11.9) and
+Cloudflare do it by default. **Our Kong can't**: `kong:3.9.5`, the newest
+open-source image, bundles OpenSSL 3.2.3, and ML-KEM needs OpenSSL 3.5 (only
+Kong's Enterprise image, `kong/kong-gateway` 3.13, has it). So don't
+terminate TLS in Kong; put Caddy (Apache-2.0) or Cloudflare in front. Prefer
+an ECDSA certificate (Caddy's default).
+
+Check a deployment from outside, with OpenSSL 3.5 or later:
+
+```sh
+echo | openssl s_client -connect HOST:443 -servername HOST 2>/dev/null \
+  | grep -E 'Negotiated TLS1.3 group|Peer signature type'
+# Negotiated TLS1.3 group: X25519MLKEM768
+```
+
+The app clients use their platform's TLS: the Wasm build runs in the
+browser (current Chrome and Firefox offer X25519MLKEM768), and Android and
+Desktop use the system or JVM stack and fall back to X25519 where it
+doesn't offer ML-KEM yet. Nothing to configure in the app.
 
 ## Observability
 
