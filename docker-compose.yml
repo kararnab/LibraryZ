@@ -233,7 +233,7 @@ services:
   # DB-less mode, so we don't publish it.
   kong:
     restart: unless-stopped
-    image: kong:3.9.1
+    image: kong:3.9.5
     depends_on:
       libraryz-1:
         condition: service_healthy
