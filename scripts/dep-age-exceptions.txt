@@ -1,0 +1,5 @@
+# Approved exceptions to the dependency age policy
+# (docs/dependency-age-policy.md, "Exceptions"). One per line:
+#   <module path> <exact version>  # <date approved>, <who>: <reason>
+# scripts/check-dep-age.sh accepts exactly these module versions even when
+# younger than MIN_DAYS. Remove a line once the version is 7 days old.
