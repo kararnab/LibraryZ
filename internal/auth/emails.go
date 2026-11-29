@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"fmt"
 	htmltemplate "html/template"
 	"log/slog"
 	"net/url"
@@ -19,6 +20,11 @@ import (
 const (
 	KindPasswordReset     = "password_reset"
 	KindEmailVerification = "email_verification"
+	// KindEmailChange confirms a new address (POST /me/email); it has its
+	// own cap. KindEmailChanged tells the old address the change happened
+	// (no link; one per completed change, so it isn't capped).
+	KindEmailChange  = "email_change"
+	KindEmailChanged = "email_changed"
 )
 
 // Per-account caps on recovery emails, per kind: no more than one every
@@ -33,12 +39,35 @@ const (
 //go:embed templates/*.tmpl
 var templateFiles embed.FS
 
-var (
-	resetText  = texttemplate.Must(texttemplate.ParseFS(templateFiles, "templates/password_reset.txt.tmpl"))
-	resetHTML  = htmltemplate.Must(htmltemplate.ParseFS(templateFiles, "templates/password_reset.html.tmpl"))
-	verifyText = texttemplate.Must(texttemplate.ParseFS(templateFiles, "templates/verify_email.txt.tmpl"))
-	verifyHTML = htmltemplate.Must(htmltemplate.ParseFS(templateFiles, "templates/verify_email.html.tmpl"))
-)
+// emailTemplate is one kind's subject and parts.
+type emailTemplate struct {
+	subject string
+	text    *texttemplate.Template
+	html    *htmltemplate.Template
+}
+
+func parseEmail(subject, name string) emailTemplate {
+	return emailTemplate{
+		subject: subject,
+		text:    texttemplate.Must(texttemplate.ParseFS(templateFiles, "templates/"+name+".txt.tmpl")),
+		html:    htmltemplate.Must(htmltemplate.ParseFS(templateFiles, "templates/"+name+".html.tmpl")),
+	}
+}
+
+var emailTemplates = map[string]emailTemplate{
+	KindPasswordReset:     parseEmail("Reset your LibraryZ password", "password_reset"),
+	KindEmailVerification: parseEmail("Confirm your email for LibraryZ", "verify_email"),
+	KindEmailChange:       parseEmail("Confirm your new email for LibraryZ", "email_change"),
+	KindEmailChanged:      parseEmail("Your LibraryZ email was changed", "email_changed"),
+}
+
+// linkPaths are the web app's pages for each kind's link. A changed
+// address is confirmed on the same page as a verified one.
+var linkPaths = map[string]string{
+	KindPasswordReset:     "/reset-password",
+	KindEmailVerification: "/verify-email",
+	KindEmailChange:       "/verify-email",
+}
 
 // Outbox accepts messages for delivery off the request path:
 // *onemailer.Queue in production, a recorder in tests.
@@ -58,26 +87,27 @@ type Mail struct {
 	CanReply bool
 }
 
-// emailData is what the templates see. Link and Code carry the token: they
-// go into the message only, never into a log.
+// emailData is what the templates see. Email is the recipient (for
+// email_changed, the new address: OldEmail is the recipient). Link and Code
+// carry the token: they go into the message only, never into a log.
 type emailData struct {
-	DisplayName, Email, Link, Code, Lifetime string
-	CanReply                                 bool
+	DisplayName, Email, OldEmail, Link, Code, Lifetime string
+	CanReply                                           bool
 }
 
-func renderEmail(kind string, d emailData) (onemailer.Message, error) {
-	textT, htmlT, subject := resetText, resetHTML, "Reset your LibraryZ password"
-	if kind == KindEmailVerification {
-		textT, htmlT, subject = verifyText, verifyHTML, "Confirm your email for LibraryZ"
+func renderEmail(kind, to string, d emailData) (onemailer.Message, error) {
+	t, ok := emailTemplates[kind]
+	if !ok {
+		return onemailer.Message{}, fmt.Errorf("auth: no email template for %q", kind)
 	}
 	var text, html bytes.Buffer
-	if err := textT.Execute(&text, d); err != nil {
+	if err := t.text.Execute(&text, d); err != nil {
 		return onemailer.Message{}, err
 	}
-	if err := htmlT.Execute(&html, d); err != nil {
+	if err := t.html.Execute(&html, d); err != nil {
 		return onemailer.Message{}, err
 	}
-	return onemailer.Message{Kind: kind, To: d.Email, Subject: subject, Text: text.String(), HTML: html.String()}, nil
+	return onemailer.Message{Kind: kind, To: to, Subject: t.subject, Text: text.String(), HTML: html.String()}, nil
 }
 
 // reserveEmail checks the account's cap for kind and, when there is room,
@@ -131,25 +161,28 @@ func (a *Auth) reserveEmail(ctx context.Context, userID uint, kind string) (reas
 	return reason, release, err
 }
 
-// send renders and queues one recovery email. Nothing about the token is
-// logged; a message that can't be queued gives its cap slot back.
+// send renders and queues one recovery email to u's address. Nothing
+// about the token is logged; a message that can't be queued gives its cap
+// slot back.
 func (h *Handler) send(kind string, u *User, token string, ttl time.Duration, release func()) {
-	path := "/reset-password"
-	if kind == KindEmailVerification {
-		path = "/verify-email"
+	h.sendTo(kind, u, u.Email, emailData{Email: u.Email}, token, ttl, release)
+}
+
+// sendTo is send to an explicit address, with d's addresses filled in by
+// the caller.
+func (h *Handler) sendTo(kind string, u *User, to string, d emailData, token string, ttl time.Duration, release func()) {
+	if path, ok := linkPaths[kind]; ok && h.mail.PublicURL != "" {
+		d.Link = h.mail.PublicURL + path + "?token=" + url.QueryEscape(token)
 	}
-	link := ""
-	if h.mail.PublicURL != "" {
-		link = h.mail.PublicURL + path + "?token=" + url.QueryEscape(token)
+	d.DisplayName = u.Name
+	if d.DisplayName == "" {
+		d.DisplayName = "there"
 	}
-	name := u.Name
-	if name == "" {
-		name = "there"
+	d.Code, d.CanReply = token, h.mail.CanReply
+	if ttl > 0 {
+		d.Lifetime = onemailer.Lifetime(ttl)
 	}
-	m, err := renderEmail(kind, emailData{
-		DisplayName: name, Email: u.Email, Link: link, Code: token,
-		Lifetime: onemailer.Lifetime(ttl), CanReply: h.mail.CanReply,
-	})
+	m, err := renderEmail(kind, to, d)
 	if err != nil {
 		slog.Error("mail not rendered", "event", kind+"_not_sent", "reason", "template", "user_id", u.ID, "error", err.Error())
 		release()

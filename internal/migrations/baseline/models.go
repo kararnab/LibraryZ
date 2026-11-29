@@ -27,6 +27,9 @@ type User struct {
 	// EmailVerifiedAt is set when the user follows an email-verification
 	// link for their current address; nil means unverified.
 	EmailVerifiedAt *time.Time
+	// PendingEmail is the address an email change is waiting to confirm
+	// (POST /me/email); nil when none is.
+	PendingEmail *string `gorm:"size:320"`
 }
 
 type UserRole struct {

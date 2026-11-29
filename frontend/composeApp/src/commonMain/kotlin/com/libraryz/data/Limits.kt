@@ -16,6 +16,8 @@ object Limits {
     const val NAME = 200
     /** catalog.MaxQueryRunes */
     const val QUERY = 200
+    /** auth.MaxEmailBytes (addresses are ASCII in practice) */
+    const val EMAIL = 254
 }
 
 /** At most [max] UTF-16 units, without splitting a surrogate pair. */

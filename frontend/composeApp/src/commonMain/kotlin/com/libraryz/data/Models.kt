@@ -50,6 +50,8 @@ data class User(
     // From `/auth/me` once the backend records verification. Defaults to
     // true so the "verify your email" banner stays hidden until it does.
     val emailVerified: Boolean = true,
+    // The new address an email change waits to confirm (Settings › Change email).
+    val pendingEmail: String? = null,
 )
 
 // Contribution mirrors the backend `internal/contribution.Contribution`.

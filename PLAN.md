@@ -1224,12 +1224,24 @@ store releases. No issues are filed yet.
      user's library, sessions, tokens and roles. Uploaded editions and
      approved contributions stay, unattributed. Required by GDPR/DPDP and
      the Play Store. Settings › Account › Delete account.
+     **DONE (2026-11-29)** in `internal/account`: one transaction; pending
+     and rejected suggestions go too, kept rows point at user id 0
+     (`account.DeletedUser`), nullable references become NULL. The app
+     offers the data download first. ✓
 125. **Data export.** `GET /me/export`: library, notes, ratings, shelves,
      contributions as JSON (+ a CSV of the library). Also the basis for
-     9.5's import/export.
+     9.5's import/export. **DONE (2026-11-29)**: `GET /me/export` (account,
+     library, suggestions, uploads, works created, dismissals, sessions; no
+     secrets) and `GET /me/export/library.csv` (formula-safe cells);
+     Settings › Download your data. ✓
 126. **Change email / change password while signed in.** Email change
      re-verifies the new address and notifies the old one; password change
      revokes other sessions (iam already supports logout-all).
+     **DONE (2026-11-29)**: password change earlier (`POST /me/password`);
+     email change is `POST /me/email` (password re-checked) →
+     `users.pending_email` + a verification token for the new address →
+     the existing `/auth/email-verification/complete` switches the account
+     and tells the old address. Settings › Change email. ✓
 
 **Slice 9.2 — run it in production.**
 127. **Metrics.** Prometheus `/metrics` (not routed through Kong): request

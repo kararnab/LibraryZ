@@ -319,6 +319,8 @@ type MeResponse struct {
 	// immediately — though moderator-only routes check the roles in the
 	// access token, which catch up at the next refresh.
 	IsModerator bool `json:"is_moderator"`
+	// PendingEmail is the new address an email change waits to confirm.
+	PendingEmail *string `json:"pending_email,omitempty"`
 }
 
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
@@ -345,6 +347,7 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		ID: u.ID, Email: u.Email, Name: u.Name, Roles: roles,
 		IsModerator:   slices.Contains(roles, RoleModerator),
 		EmailVerified: u.EmailVerifiedAt != nil,
+		PendingEmail:  u.PendingEmail,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)

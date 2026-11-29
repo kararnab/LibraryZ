@@ -5,8 +5,8 @@ expect val isDownloadSupported: Boolean
 
 /**
  * Persists [bytes] under [name] on disk (Android/Desktop) or triggers a
- * browser download (Wasm). Returns a user-facing description of where the
- * file ended up — display in a snackbar.
+ * browser download (Wasm). Returns where the file ended up (a path, or
+ * "your browser’s downloads"), for a snackbar: "Saved to …".
  */
 expect suspend fun saveDownload(name: String, bytes: ByteArray): String
 

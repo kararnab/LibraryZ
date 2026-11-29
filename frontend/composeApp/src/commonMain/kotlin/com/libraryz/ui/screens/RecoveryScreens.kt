@@ -62,11 +62,13 @@ import com.libraryz.ui.components.BannerTone
 import kotlinx.coroutines.launch
 
 /** How a recovery request went wrong, from the shared status-code contract. */
-internal enum class RecoveryProblem { Throttled, InvalidLink, Network, Other }
+// AddressTaken: confirming an email change to an address that got an account meanwhile (409).
+internal enum class RecoveryProblem { Throttled, InvalidLink, AddressTaken, Network, Other }
 
 internal fun classifyRecoveryError(e: Throwable): RecoveryProblem = when {
     e is ApiException && e.status == 429 -> RecoveryProblem.Throttled
     e is ApiException && (e.status == 410 || e.status == 404) -> RecoveryProblem.InvalidLink
+    e is ApiException && e.status == 409 -> RecoveryProblem.AddressTaken
     e is ApiException -> RecoveryProblem.Other
     else -> RecoveryProblem.Network
 }
@@ -134,7 +136,7 @@ private fun ProblemBanner(problem: RecoveryProblem?, onRetry: () -> Unit) = Mess
             "Can’t reach the library. Check your connection.",
             action = { TextButton(onClick = onRetry) { Text("Retry") } },
         )
-        RecoveryProblem.Other, RecoveryProblem.InvalidLink -> Banner(BannerTone.Error, Icons.Rounded.Error, "Something went wrong. Please try again.")
+        RecoveryProblem.Other, RecoveryProblem.InvalidLink, RecoveryProblem.AddressTaken -> Banner(BannerTone.Error, Icons.Rounded.Error, "Something went wrong. Please try again.")
     }
 }
 
@@ -342,11 +344,12 @@ fun VerifyEmailScreen(
     var done by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     var resent by remember { mutableStateOf(false) }
+    var address by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(token, attempt) {
         state = null
         try {
-            api.completeEmailVerification(token)
+            address = api.completeEmailVerification(token)
             onVerified()
             done = true
         } catch (t: Throwable) {
@@ -360,7 +363,8 @@ fun VerifyEmailScreen(
             done -> Outcome(
                 icon = Icons.Outlined.Verified,
                 title = "Email verified",
-                body = "Thanks. You can always get back into your account with this address.",
+                body = address?.let { "Thanks. $it is your account’s address: you sign in with it, and can always get back in." }
+                    ?: "Thanks. You can always get back into your account with this address.",
             ) {
                 Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                     Text("Continue", style = MaterialTheme.typography.titleMedium)
@@ -378,6 +382,13 @@ fun VerifyEmailScreen(
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                     ) { Text("Send a new link", style = MaterialTheme.typography.titleMedium) }
                 }
+                TextButton(onClick = onContinue) { Text("Continue") }
+            }
+            state == RecoveryProblem.AddressTaken -> Outcome(
+                icon = Icons.Outlined.LinkOff,
+                title = "That address is taken",
+                body = "Someone signed up with it after you asked to switch. Your email hasn’t changed; you can pick another in Settings.",
+            ) {
                 TextButton(onClick = onContinue) { Text("Continue") }
             }
             state != null -> Outcome(
@@ -435,7 +446,7 @@ fun VerifyEmailBanner(
  * the email for apps the link can't open. Pasting a whole link works too.
  */
 @Composable
-private fun CodeDialog(title: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
+internal fun CodeDialog(title: String, onDismiss: () -> Unit, onSubmit: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
     val token = codeFromInput(code)
     AlertDialog(
