@@ -10,7 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go" alt="Go 1.26+">
   <img src="https://img.shields.io/badge/kotlin-2.4.21-7F52FF?logo=kotlin" alt="Kotlin 2.4.21">
-  <img src="https://img.shields.io/badge/compose--multiplatform-1.12.1-4285F4" alt="Compose Multiplatform 1.12.1">
+  <img src="https://img.shields.io/badge/compose--multiplatform-1.12.2-4285F4" alt="Compose Multiplatform 1.12.2">
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome"></a>
 </p>
 
@@ -270,7 +270,7 @@ via `glebarez/sqlite`) · [kararnab/iam](https://github.com/kararnab/iam)
 throttling) · [onemailer](https://github.com/kararnab/onemailer) · go-redis ·
 minio-go · pdfcpu · gonum.
 
-**Frontend**: Kotlin 2.4.21 · Compose Multiplatform 1.12.1 · Ktor ·
+**Frontend**: Kotlin 2.4.21 · Compose Multiplatform 1.12.2 · Ktor ·
 kotlinx.serialization · PDFBox (desktop) / `PdfRenderer` (Android) /
 pdf.js (web) / PDFKit (iOS).
 

@@ -1,17 +1,17 @@
 [versions]
-agp = "9.4.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
-compose-multiplatform = "1.12.1"
+compose-multiplatform = "1.12.2"
 compose-material3 = "1.9.0"
 # Material icons stopped shipping with CMP after 1.7.3; pinned until we
 # migrate to Material Symbols vector resources.
 compose-material-icons = "1.7.3"
 androidx-activity-compose = "1.13.0"
-androidx-lifecycle = "2.11.0"
+androidx-lifecycle = "2.11.1"
 navigationevent = "1.1.0"
-kotlinx-browser = "0.5.0"
-kotlinx-serialization = "1.11.0"
-ktor = "3.6.0"
+kotlinx-browser = "0.6.1"
+kotlinx-serialization = "1.13.0"
+ktor = "3.6.2"
 pdfbox = "3.0.8"
 # EPUB SVG pictures on Android (Compose resources has no SVG decoder there).
 androidsvg = "1.4"

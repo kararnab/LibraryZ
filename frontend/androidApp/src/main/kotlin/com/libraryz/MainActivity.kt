@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
     private fun showApp() {
         val fullscreen = SystemBarsFullscreen()
         // "Remove animations" sets the animator scale to 0. Compose already
-        // honours the scale; the flag also stills the loading pulse.
+        // honors the scale; the flag also stills the loading pulse.
         val reduceMotion = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         setContent {
             CompositionLocalProvider(
