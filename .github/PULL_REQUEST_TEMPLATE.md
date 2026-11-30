@@ -27,7 +27,9 @@ go test ./...
       target still passes.
 - [ ] No new Postgres-only column types without a dialect gate.
 - [ ] No new storage access that bypasses `internal/storage.Storage`.
-- [ ] Docs / OpenAPI spec updated if behavior changed.
+- [ ] Docs / OpenAPI spec updated if behavior changed. New routes and
+      `LIBRARYZ_*` variables must be in the README (`go test` checks).
+- [ ] User-visible change? A line in CHANGELOG.md › Unreleased.
 - [ ] Telemetry: does this feature need a usage event, or change an
       existing one? New events go in `internal/telemetry/catalog.json`
       (enum / bool / bounded int props only) and the app's "What's sent"

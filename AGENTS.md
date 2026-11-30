@@ -1,8 +1,10 @@
-# Codex / Agent guide for LibraryZ
+# Agent guide for LibraryZ
 
-Project plan + phasing is in [PLAN.md](PLAN.md). Read it before suggesting
-scope changes. This file is the **environment + run book** so you don't have
-to rediscover the toolchain each session.
+Read by every coding agent: Codex and others read this file directly, and
+Claude Code reads it through `CLAUDE.md`, which imports it. **Edit this file,
+never `CLAUDE.md`.** Project plan + phasing is in [PLAN.md](PLAN.md). Read it
+before suggesting scope changes. This file is the **environment + run book**
+so you don't have to rediscover the toolchain each session.
 
 ## Project shape
 
@@ -13,8 +15,8 @@ to rediscover the toolchain each session.
   `glebarez/sqlite` — no Docker needed.
 - **Frontend** — Kotlin / Compose Multiplatform under `frontend/`. Targets
   Android, Desktop (JVM), Web (Wasm/JS), iOS. Same `commonMain` UI for all.
-  The visual spec is the Codex Design canvas
-  <https://Codex.ai/artifact/SvHwbXULQMdr7fr2E8XiEZ> (read it with the
+  The visual spec is the Claude Design canvas
+  <https://claude.ai/artifact/SvHwbXULQMdr7fr2E8XiEZ> (read it with the
   Artifact tool). Screens are under
   `frontend/composeApp/src/commonMain/kotlin/com/libraryz/ui/screens/`.
 
@@ -199,8 +201,13 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   **no presigned URLs** — fine at the current scale (public downloads,
   500 MiB cap). Current `golang.org/x/*`, pdfcpu, goose and
   `kararnab/iam` releases require **go 1.26** (the go.mod directive); the Docker builder
-  (`golang:1.27-alpine`) and CI build with Go 1.27. pdfcpu ≥0.16 takes a
-  `context.Context` on `api.ReadContext`/`WriteContext`.
+  (`golang:1.27.4-alpine`) and CI build with Go 1.27.4, the `toolchain` line in go.mod.
+  pdfcpu ≥0.16 takes a `context.Context` on `api.ReadContext`/`WriteContext`.
+  **Dependency age: a version may be added or updated only if it was
+  published at least 7 days earlier** (`docs/dependency-age-policy.md`;
+  `scripts/check-dep-age.sh` checks Go, and CI runs it on PRs;
+  the owner's own `github.com/kararnab/*` modules are exempt;
+  owner-approved exceptions go in `scripts/dep-age-exceptions.txt`).
   **Compose runs RustFS, not MinIO** (`rustfs/rustfs`, pinned): MinIO stopped
   publishing images and archived its repo in 2026, so `minio/minio` doesn't
   pull. The client library is still `minio-go` — it's a generic S3 client.
@@ -246,6 +253,20 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   answers `fits` + `retry_after_seconds` from the same `Admit`, and the
   Upload sheet preflights with it. Kong's per-IP upload limit (30/hr) is
   only a flood guard. `server.Deps.UploadQuota` zero value = no quota (tests).
+- **Account deletion + export (`internal/account`).** `DELETE /me` and
+  `GET /me/export` reach every table that names a user **by table name**
+  (raw SQL), so a new table or column holding a user id must be added to
+  `Service.Delete` (deleted, or set to `DeletedUser` = 0 / NULL when the
+  row must outlive the account) and, if it's the person's data, to
+  `Export`; `TestDeleteAccount` lists the tables it checks. Password
+  re-checks for sensitive changes (`POST /me/email`, `DELETE /me`) go
+  through `auth.RecheckPassword`: a login under the login throttles whose
+  session is revoked at once (iam has no public check-password call). A
+  wrong password is 403, as for change password. **Email change** stores
+  `users.pending_email` and issues iam's verification token for the new
+  address; `CompleteEmailVerification` applies the switch (email, the
+  password identity and credential) when the token's address is the
+  pending one, and mails the old address (`email_changed`).
 - **Moderator promotion (v0): there is no admin endpoint.** Moderation is
   the RBAC role `moderator` in `user_roles`; grant it in the DB directly.
   Postgres or sqlite:
@@ -276,7 +297,7 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
     resolve callback, JS invokes it, Kotlin wraps in
     `suspendCancellableCoroutine`. Look for `awaitHandle` / `awaitBytes`
     in that file. Don't replace those with `.await()`.
-- **Auth is github.com/kararnab/iam v2.4.0 (core module only), bearer
+- **Auth is github.com/kararnab/iam v2.5.0 (core module only), bearer
   mode only.** `internal/auth` wires it: argon2id passwords (8–1024 chars;
   `auth.PasswordPolicy` deliberately overrides iam's 12-char default),
   15m HS256 access JWTs + opaque single-use refresh tokens (reuse revokes the
@@ -333,7 +354,7 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   `assetlinks.json`); Desktop links go through `DesktopLinks.kt` (single
   instance; `./gradlew run` uses a separate `instance-dev`). Details in
   PLAN.md Phase 7.6.
-- **Visual spec: the Codex Design canvas** (link at the top). Tokens live
+- **Visual spec: the Claude Design canvas** (link at the top). Tokens live
   in `theme/Theme.kt`: M3 schemes, Literata + Figtree as variable TTFs in
   `composeResources/font/` (OFL texts in `composeResources/files/licenses/`),
   and `LibraryZ.tokens` for what M3 has no slot for. `ui/components/Cover.kt`
@@ -346,10 +367,28 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   `data/Authors.kt` (`authorsShort`, `authorsFull`, `coverAuthors*`).
 - **Reader files:** `ui/screens/ReaderScreen.kt` (prefs, the screen),
   `ReaderPaged.kt` (PDF), `ReaderText.kt` (flowing text, `TextPager`,
-  `TextSpreadView`), `ReaderControls.kt` (settings, contents, end card).
+  `TextSpreadView`), `ReaderControls.kt` (settings, contents, end card),
+  `TextPages.kt` (chunked layout). **Never lay a whole book out at once**
+  (a 4 MB EPUB ran a 256 MB Android heap out): two pages measure
+  paragraph-aligned chunks off the main thread and keep only line positions
+  (`measureLines` → `TextLines`); scrolling is a `LazyColumn` of chunks
+  (`chunkStarts`, `chunkHeight`), position = character offset. In two
+  pages the top bar floats over the running heads, so toggling it never
+  changes the page height (that re-laid the book on every tap).
   EPUB is pure commonMain: `data/Zip.kt`, `Markup.kt`, `Css.kt`, `Epub.kt`
   (parse), `EpubToc.kt` (contents), `EpubBuilder.kt` (`BookBuilder`). It
-  becomes a `TextReader` like TXT. Text-reader gotchas:
+  becomes a `TextReader` like TXT. Two pages a spread, each spine document
+  starts a spread on the left (`TextReader.spreadStarts` → `Spreads(leftStarts)`,
+  a blank right page before it if needed); CSS page
+  breaks only start a page. Table columns: `columnWidths` (BookText.kt),
+  automatic layout honouring the book's `<col>`/cell/table widths, only
+  words that can't fit break; `ReaderPrefs.fixedTables` switches to
+  CSS `table-layout: fixed`. Block pictures: a book's percentage
+  width may scale one up (`BookImage.stretch`), a px/em width or height
+  sets it; with none set, never past its own size. Reader overrides
+  (`ReaderPrefs.overrides`, `data/TextOverrides.kt`): alignment, indent and
+  the book's line heights, applied when drawing (`overridden` in `prepare`),
+  never re-parsing; they must keep the text's length (offsets). Text-reader gotchas:
   - The style needs `LineHeightStyle.Mode.Minimum` when there are pictures:
     Android's default `Fixed` mode crops a tall placeholder's line (Skia
     grows it either way).
@@ -438,6 +477,12 @@ macOS host; don't try to invoke `:composeApp:link*FrameworkIos*` here.
   everywhere (`androidApp/src/debug/res/xml/network_security_config.xml`);
   release keeps `src/main`'s list (`10.0.2.2`, `localhost`, `127.0.0.1`,
   `192.168.29.234`).
+- **Docs are checked against the code** (`internal/server/docs_test.go`).
+  A new route goes in README › API **and** `openapi/libraryz.yaml`
+  (`TestRoutesDocumented`, both directions); a new `LIBRARYZ_*` variable
+  goes in README › Configuration, spelled out in full, not as a `_SUFFIX`
+  shorthand (`TestEnvVarsDocumented`). User-visible changes get a
+  CHANGELOG › Unreleased line.
 - **Every request field has a bound (400 past it).** The rules sit next to
   each model: `catalog.CheckWorkField` / `MaxFieldRunes` (works, edit
   suggestions, upload `language`), `catalog.MaxQueryRunes` (search),

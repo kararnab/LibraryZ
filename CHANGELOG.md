@@ -13,6 +13,16 @@ git log. This changelog tracks tagged releases from `v0.1.0` onward.
 ## [Unreleased]
 
 ### Added
+- **Change email, download your data, delete your account** in Settings ›
+  Account. A new address takes effect once you open the link sent to it,
+  and the old address is told (`POST /me/email`). Download your data gives
+  everything kept about you as JSON, or your library as CSV
+  (`GET /me/export`, `GET /me/export/library.csv`). Deleting the account
+  asks for your password and removes your library, sessions and personal
+  data in one go; books you uploaded and edits that were approved stay,
+  credited to "Deleted account" (`DELETE /me`).
+- **"Override the book"** in the reader's Aa panel (EPUBs): alignment,
+  first-line indent and line height, applied without re-reading the book.
 - **Change password** in Settings › Account. It asks for the current
   password (wrong guesses count toward the sign-in limit), keeps you signed
   in on this device and signs out your other devices
@@ -56,6 +66,14 @@ git log. This changelog tracks tagged releases from `v0.1.0` onward.
   addresses (localhost, emulator, LAN) keeps you signed in; switching to or
   from a public server signs you out first. Debug Android builds allow
   plain http to any host.
+- **Expected TLS for deployments** ([ARCHITECTURE.md › TLS](ARCHITECTURE.md#tls-for-the-first-deployment),
+  README › API, the OpenAPI description): HTTPS only, TLS 1.3, with the
+  hybrid post-quantum key exchange `X25519MLKEM768` (X25519 as fallback).
+  TLS terminates in Caddy ≥ 2.10 or Cloudflare in front of Kong, which
+  can't offer ML-KEM.
+- **Docs are checked against the code**: a test fails when a route is
+  missing from README › API or the OpenAPI spec, or a `LIBRARYZ_*`
+  variable from README › Configuration.
 - **Load test** (`scripts/load/`, [docs/load-testing.md](docs/load-testing.md)):
   k6 against a separate, CPU-pinned compose stack. On one core the API
   keeps up with 400 requests/s at a p95 of 11 ms; the README's Raspberry Pi
@@ -71,6 +89,21 @@ git log. This changelog tracks tagged releases from `v0.1.0` onward.
 - Upload and Suggest edit open over the screen they were opened from.
 - The compose service `libraryz` is now `libraryz-1` and `libraryz-2`
   (e.g. `docker compose logs libraryz-1`).
+- **EPUB books follow their CSS more closely**: borders, hidden rules,
+  first-line indents, page and spread breaks per chapter, list markers,
+  `text-transform`, table column widths (`<col>`, cell and table widths;
+  an optional fixed layout) and picture sizes.
+- **iam v2.5.0** (rotatable keys, revoke by id, stronger recovery codes;
+  LibraryZ uses none of them yet).
+- **Kong 3.9.1 → 3.9.5.**
+- **Dependency-age rule**: a Go dependency may be added or updated only
+  once its version is 7 days old (`docs/dependency-age-policy.md`,
+  checked in CI). The owner's own `github.com/kararnab/*` modules are
+  exempt. Go toolchain 1.27.4.
+- README › Configuration lists every variable the server reads (CORS
+  origins, migrations, upload quotas, DB pool, timeouts, blob GC), and
+  README › API every route.
+- The agent guide lives in `AGENTS.md`; `CLAUDE.md` imports it.
 - **iam v2.4.0.** The per-account cap on reset emails now runs inside
   iam's reset flow (`AllowReset`) instead of mirroring iam's throttle
   keys. A request whose client disconnects during the auth check is
@@ -85,6 +118,14 @@ git log. This changelog tracks tagged releases from `v0.1.0` onward.
   runner too.
 
 ### Fixed
+- **Large books no longer run the reader out of memory** or freeze it on
+  tablets: text is laid out in chunks off the main thread, never the
+  whole book at once, and showing or hiding the top bar in two pages no
+  longer re-lays the book.
+- After a Docker engine restart the whole compose stack comes back, not
+  just the API (which then crash-looped without Postgres).
+- The web app explains what to do in a browser without Wasm GC or WebGL 2
+  instead of crashing.
 - Two-page text no longer clips tables and plates at the foot of a page:
   rows that should have started the next page were taken for blank lines,
   drawn cut off at the bottom of the page before, and the rows after them

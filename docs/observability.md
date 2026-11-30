@@ -42,7 +42,7 @@ are protected by law in many places. So:
    template (`/works/{id}`), status, size, duration and request id. No
    path ids, query strings, client IP or user. `httpx.ServerError` logs the
    path (ids only) for debugging a 500; never log request bodies, tokens or
-   links (see the mail rule in CLAUDE.md).
+   links (see the mail rule in AGENTS.md).
 7. **Metric labels stay bounded**: route templates, status codes, job
    names, platform, catalog event names. Unmatched routes are `unmatched`.
 

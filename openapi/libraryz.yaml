@@ -51,6 +51,15 @@ info:
 
     **Request ids.** Every response carries `X-Request-ID` (Kong's, or the
     caller's if it's short and plain, else a new one); the server logs it.
+
+    **Transport.** Deployments are HTTPS only (plain HTTP is local dev).
+    Clients should use TLS 1.3 and offer the hybrid post-quantum group
+    `X25519MLKEM768`, which the server prefers; `X25519` is accepted as a
+    fallback for stacks that don't offer it yet. Verify the certificate as
+    usual; don't pin it (it rotates). Tokens travel in request and response
+    bodies, so never send them over plain HTTP outside localhost. Check what
+    a client negotiates with `openssl s_client -connect HOST:443` (OpenSSL
+    3.5+); details in ARCHITECTURE.md › TLS.
 servers:
   - url: http://localhost:8080
     description: Local dev
