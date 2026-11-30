@@ -1,4 +1,7 @@
-# Code-quality follow-ups (planned 2026-10-11)
+# Code-quality follow-ups (planned 2026-10-11) — complete
+
+> **Done.** All six items shipped (#54, #55, #56); see Status at the end. Kept
+> as a record, not open work.
 
 These come from the review done after PR #53, which fixed nine bugs. Four
 of those bugs were in library sync or merge code. The work happens on the

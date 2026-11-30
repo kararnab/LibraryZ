@@ -284,13 +284,27 @@ All via environment variables. Defaults work for `docker compose up`.
 | Variable                                  | Default                                                            |
 |-------------------------------------------|--------------------------------------------------------------------|
 | `DATABASE_URL`                            | `postgres://user:password@localhost:5432/libraryz?sslmode=disable` |
+| `LIBRARYZ_MIGRATE_DATABASE_URL`           | `DATABASE_URL` — must be a **direct** Postgres connection (not pgbouncer): migrations take a session advisory lock |
+| `LIBRARYZ_AUTO_MIGRATE`                   | `true` — `false` when migrations run as a separate step (`libraryz migrate`) |
+| `LIBRARYZ_DB_MAX_OPEN_CONNS` / `LIBRARYZ_DB_MAX_IDLE_CONNS` | `25` / `10` — per instance; instances × open must stay under Postgres `max_connections` |
+| `LIBRARYZ_DB_CONN_MAX_LIFETIME`           | `1h`                                                               |
 | `LIBRARYZ_LISTEN_ADDR`                    | `:8080`                                                            |
+| `LIBRARYZ_READ_HEADER_TIMEOUT` / `LIBRARYZ_READ_TIMEOUT` | `10s` / `30s`                                           |
+| `LIBRARYZ_WRITE_TIMEOUT` / `LIBRARYZ_IDLE_TIMEOUT` | `60s` / `120s`                                                |
+| `LIBRARYZ_SHUTDOWN_TIMEOUT`               | `20s` — how long in-flight requests get after the drain delay      |
+| `LIBRARYZ_ALLOWED_ORIGINS`                | _(unset)_ — comma-separated exact origins the web app is served from; **set it in production**. Unset = dev mode, localhost origins only |
+| `LIBRARYZ_CORS_ALLOW_PRIVATE_LAN`         | `false` — dev mode only: also allow private-LAN origins (192.168/16, 10/8, 172.16/12); ignored when `LIBRARYZ_ALLOWED_ORIGINS` is set |
 | `LIBRARYZ_STORAGE_DIR`                    | `./data/blobs` (local backend, used when no S3 endpoint is set)    |
 | `LIBRARYZ_S3_ENDPOINT`                    | _(unset)_ — e.g. `rustfs:9000`, `s3.amazonaws.com`; setting it selects S3 |
-| `LIBRARYZ_S3_ACCESS_KEY` / `_SECRET_KEY`  | _(unset)_                                                          |
+| `LIBRARYZ_S3_ACCESS_KEY` / `LIBRARYZ_S3_SECRET_KEY` | _(unset)_                                               |
 | `LIBRARYZ_S3_BUCKET`                      | `libraryz`                                                         |
 | `LIBRARYZ_S3_USE_SSL`                     | `false`                                                            |
 | `LIBRARYZ_MAX_UPLOAD_BYTES`               | `524288000` (500 MiB)                                              |
+| `LIBRARYZ_UPLOAD_QUOTA_WINDOW`            | `24h` — the rolling window per-account upload quotas count over    |
+| `LIBRARYZ_UPLOAD_QUOTA_FILES` / `LIBRARYZ_UPLOAD_QUOTA_BYTES` | `20` / `2147483648` (2 GiB) — per window, established accounts |
+| `LIBRARYZ_UPLOAD_QUOTA_NEW_FILES` / `LIBRARYZ_UPLOAD_QUOTA_NEW_BYTES` | `5` / `524288000` (500 MiB) — unverified or new accounts; moderators are unlimited |
+| `LIBRARYZ_UPLOAD_QUOTA_NEW_ACCOUNT_AGE`   | `168h` (7 days) — how long an account counts as new                |
+| `LIBRARYZ_BLOB_GC_INTERVAL` / `LIBRARYZ_BLOB_GC_RETENTION` | `24h` / `720h` (30 days) — how often the sweep runs; how long a taken-down file is kept first |
 | `LIBRARYZ_PDF_SANITIZE_MEMORY_MB`         | `1024` — memory budget of each out-of-process PDF sanitizer        |
 | `LIBRARYZ_PDF_SANITIZE_TIMEOUT`           | `2m`                                                               |
 | `LIBRARYZ_PDF_SANITIZE_CONCURRENCY`       | `2` — worst case is concurrency × memory budget                    |
@@ -305,10 +319,10 @@ All via environment variables. Defaults work for `docker compose up`.
 | `LIBRARYZ_SESSION_MAX_AGE`                | `8760h` (365 days) — hard cap on a session however often it's refreshed |
 | `LIBRARYZ_VERIFY_SESSION_ON_ACCESS`       | `false` — `true` makes logout/revocation kill access tokens at once (one DB lookup per request) |
 | `LIBRARYZ_LOAD_SUBJECT_ON_ACCESS`         | `true` — role changes and disabled users apply to the next request; `false` uses the token's roles (≤15 min stale) |
-| `LIBRARYZ_REDIS_ADDR` / `_REDIS_PASSWORD` | _(unset)_ — Redis for login throttling shared by all replicas; unset = per-process memory |
+| `LIBRARYZ_REDIS_ADDR` / `LIBRARYZ_REDIS_PASSWORD` | _(unset)_ — Redis for login throttling shared by all replicas; unset = per-process memory |
 | `LIBRARYZ_TRUSTED_PROXIES`                | _(unset)_ — CIDRs whose `X-Forwarded-For` is believed (set behind Kong / an LB) |
 | `LIBRARYZ_SESSION_PURGE_INTERVAL`         | `1h` — how often expired sessions, used/expired email tokens, old send records and old telemetry are deleted |
-| `LIBRARYZ_LOG_FORMAT` / `_LOG_LEVEL`      | `text` (compose: `json`) / `info`                                  |
+| `LIBRARYZ_LOG_FORMAT` / `LIBRARYZ_LOG_LEVEL` | `text` (compose: `json`) / `info`                                  |
 | `LIBRARYZ_METRICS_ADDR`                   | `:9090` — Prometheus `/metrics` on its own listener (keep it private); `off` disables it |
 | `LIBRARYZ_TELEMETRY_RETENTION`            | `2160h` (90 days) — how long the app's opt-in crash reports and usage events are kept |
 | `LIBRARYZ_MAIL_PROVIDER`                  | `none` — nothing is sent (reset/verify requests are still answered); `smtp` sends. See [Email](#email) |
@@ -408,6 +422,10 @@ desktop app on Linux).
 
 Full spec: [openapi/libraryz.yaml](openapi/libraryz.yaml).
 
+Deployments are HTTPS only. Clients should use TLS 1.3 and offer the hybrid
+post-quantum key exchange `X25519MLKEM768`; `X25519` still works as a
+fallback ([TLS setup](ARCHITECTURE.md#tls-for-the-first-deployment)).
+
 **Public**
 
 ```
@@ -427,6 +445,8 @@ GET  /editions/{id}
 GET  /editions/{id}/download       streams the file
 GET  /contributions[?status=pending&limit=&offset=]
 GET  /contributions/{id}
+POST /telemetry/crashes            opt-in crash report from the app (anonymous; no message, scrubbed frames)
+POST /telemetry/events             opt-in usage events from the app (anonymous; closed catalog)
 ```
 
 Tokens come back in the JSON body only. Failed logins are throttled per
@@ -440,11 +460,17 @@ request answers `202` whether or not the address has an account.
 ```
 GET  /auth/me                               includes email_verified
 POST /me/email-verification                emails a fresh verification link (204 if already verified)
+POST /me/password                          {current_password, new_password} 204; ends the other sessions (403: wrong password)
+POST /me/email                             {current_password, new_email} 202; the new address gets a link, the switch happens on confirm (403, 409)
+DEL  /me                                   {password} 204; deletes the account and personal data; uploads and approved edits stay, unattributed (403)
+GET  /me/export                            everything kept about you, as JSON
+GET  /me/export/library.csv                your library as CSV
 POST /auth/logout-all                      ends every session (no more refreshes)
 GET  /me/sessions                          the caller's sessions (devices)
 DEL  /me/sessions/{id}                     ends one of them
 POST /works                                {title, authors, description, ...}
 POST /works/{id}/editions                  multipart: format, language?, file
+GET  /me/upload-quota[?size=N]             upload allowance; with size, whether that file fits now (+ retry_after_seconds)
 POST /works/{id}/contributions             {patch: {field: value, ...}}
 GET  /me/contributions                     calling user's own contributions
 GET  /me/library
@@ -453,6 +479,7 @@ PUT  /me/library/{work_id}                 {shelf, status, progress_percent, rat
 DEL  /me/library/{work_id}
 GET  /me/recommendations
 POST /me/recommendations/{work_id}/dismiss
+DEL  /me/recommendations/{work_id}/dismiss undo a dismiss
 ```
 
 **Moderator-only** (role `moderator`; there's no admin endpoint, promote with

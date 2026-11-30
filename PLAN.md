@@ -1295,7 +1295,7 @@ store releases. No issues are filed yet.
 **Slice 9.4 — moderation and admin.**
 138. **Admin endpoints + screen.** Grant/revoke `moderator`, disable /
      enable a user, list a user's uploads and contributions. Replaces the
-     SQL in CLAUDE.md's "Moderator promotion (v0)". Admin is a new role,
+     SQL in AGENTS.md's "Moderator promotion (v0)". Admin is a new role,
      not every moderator.
 139. **Audit log.** Who removed, restored, approved, rejected, promoted or
      disabled what, and when, browsable by moderators. Takedowns already
